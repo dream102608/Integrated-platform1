@@ -1,0 +1,70 @@
+:root {
+  --ink: #1a2c2b;
+  --subtle: #5e706d;
+  --line: #dce7e4;
+  --el-color-primary: #0c6b62;
+  --el-color-primary-light-3: #549890;
+  --el-color-primary-light-5: #86b5af;
+  --el-color-primary-light-7: #b7d4cf;
+  --el-color-primary-light-8: #d0e4e1;
+  --el-color-primary-light-9: #e7f3f1;
+  --el-color-primary-dark-2: #0a564e;
+  color: var(--ink);
+  font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  background: #f4f7f6;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 28px; letter-spacing: .04em; }
+h2 { font-size: 18px; }
+button, input { font: inherit; }
+a { color: #0f5c56; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+.content { padding: 28px 0 56px; }
+.narrow { width: min(720px, 100%); margin-inline: auto; }
+.center { min-height: 100vh; display: grid; place-items: center; }
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgb(255 255 255 / 92%);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+}
+.panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(20px, 3vw, 32px);
+  box-shadow: 0 10px 30px #1d4a4410;
+}
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+label { display: block; margin: 16px 0 8px; font-weight: 650; }
+.muted { color: var(--subtle); }
+.error { color: #b42318; margin-top: 12px; }
+.empty { padding: 28px 0; color: var(--subtle); }
+.notice { margin: 16px 0; padding: 12px 14px; border-radius: 10px; background: #fff6e8; color: #8a4b08; }
+.actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+.row { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #eef2f1;
+  color: #3e524f;
+  white-space: nowrap;
+}
+.badge.success { background: #e5f6ee; color: #067647; }
+.badge.danger { background: #fdecec; color: #b42318; }
+
+@media (max-width: 600px) {
+  h1 { font-size: 24px; }
+}

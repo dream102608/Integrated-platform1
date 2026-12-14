@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3307/teaching?characterEncoding=UTF-8&connectTimeout=2000}
+    username: ${DB_USERNAME:teaching}
+    password: ${DB_PASSWORD:}
+    hikari:
+      initialization-fail-timeout: -1
+      connection-timeout: 3000
+      minimum-idle: 0
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+server:
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${SESSION_SECURE:false}
+  error:
+    include-message: never
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
