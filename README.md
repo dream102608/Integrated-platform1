@@ -12,6 +12,8 @@
 
 ## 启动
 
+Windows 可在项目根目录双击 `start.bat`。它使用 JDK 17 和本机 `127.0.0.1:33769` 的 MySQL，自动补齐缺失的 V001–V005，并打开 `http://127.0.0.1:5173/login`。后端监听 `8088`，避免与其他占用 `8080` 的程序冲突。演示账号和初始密码见脚本结束提示。
+
 1. 准备 MySQL 8，并创建数据库 `teaching`。可在根目录按 `.env.example` 设置 `.env` 中的数据库密码后执行 `docker compose up -d mysql`，空数据目录首次启动依次执行 V001–V005。已有数据库不会自动升级，按下节补齐缺失脚本。
 2. 需要演示账号时，再手工执行一次 `backend/src/main/resources/db/core/dev-seed.sql`。五个账号都是虚构数据，初始密码为 `ChangeMe1`，首次登录必须修改。不要在正式环境使用这组数据。
 3. 按 `.env.example` 设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`。后端直接读取这些环境变量，不会自动加载 `.env`。
