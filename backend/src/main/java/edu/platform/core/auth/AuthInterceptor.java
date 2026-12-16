@@ -9,7 +9,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
 class AuthInterceptor implements HandlerInterceptor {
-    static final String ACCESS = "platformAccess";
+    static final String ACCESS = Access.ATTRIBUTE;
     private final AuthService service;
 
     AuthInterceptor(AuthService service) {
@@ -40,9 +40,8 @@ class AuthInterceptor implements HandlerInterceptor {
         if (access.mustChangePassword() && !allowedWhileChanging(request)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请先修改密码");
         }
-        if (request.getRequestURI().startsWith("/api/users") && !"PLATFORM_ADMIN".equals(access.roleCode())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前身份无权管理账号");
-        }
+        // 人员名册与账号安全均使用 /api/users；由各自 Service 校验动作及数据范围。
+        // AuthService 的账号分页、启停与重置仍一律要求平台超级管理员。
         return true;
     }
 

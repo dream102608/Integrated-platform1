@@ -46,18 +46,19 @@ class AuthController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "请输入原密码和新密码");
         }
-        save(http.getSession(false), service.changePassword(access, request.oldPassword(), request.newPassword()));
-        return ApiResult.ok(service.restore(access.userId(),
-                (long) http.getSession(false).getAttribute(AuthService.VERSION), access.grantId()).identity());
+        AuthService.Login changed = service.changePassword(access, request.oldPassword(), request.newPassword());
+        http.changeSessionId();
+        save(http.getSession(false), changed);
+        return ApiResult.ok(changed.identity());
     }
 
     @PutMapping("/api/auth/grant")
     ApiResult<Identity> grant(@RequestBody GrantRequest request,
                               @RequestAttribute(AuthInterceptor.ACCESS) Access access,
                               HttpServletRequest http) {
-        save(http.getSession(false), service.switchGrant(access, request == null ? null : request.grantId()));
-        return ApiResult.ok(service.restore(access.userId(), access.authVersion(),
-                (long) http.getSession(false).getAttribute(AuthService.GRANT_ID)).identity());
+        AuthService.Login changed = service.switchGrant(access, request.grantId());
+        save(http.getSession(false), changed);
+        return ApiResult.ok(changed.identity());
     }
 
     @PostMapping("/api/auth/logout")

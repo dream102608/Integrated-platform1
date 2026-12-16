@@ -2,7 +2,6 @@ package edu.platform.core.auth;
 
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,11 +14,13 @@ class AuthService {
     static final String GRANT_ID = "AUTH_GRANT_ID";
 
     private final AuthMapper mapper;
-    private final PasswordEncoder encoder = new BCryptPasswordEncoder();
-    private final String dummyHash = encoder.encode("unused-local-password");
+    private final PasswordEncoder encoder;
+    private final String dummyHash;
 
-    AuthService(AuthMapper mapper) {
+    AuthService(AuthMapper mapper, PasswordEncoder encoder) {
         this.mapper = mapper;
+        this.encoder = encoder;
+        this.dummyHash = encoder.encode("unused-local-password");
     }
 
     Login login(String account, String password) {
@@ -54,13 +55,16 @@ class AuthService {
         List<Identity.Grant> grants = grantsOf(userId);
         Identity.Grant active = grants.stream().filter(grant -> grant.id() == grantId).findFirst()
                 .orElseThrow(() -> unauthorized("当前授权已失效，请重新登录"));
-        return new Access(userId, authVersion, grantId, active.roleCode(),
+        return new Access(userId, authVersion, grantId, active.roleCode(), active.orgId(),
                 account.isMustChangePassword(), identity(account, grantId, grants));
     }
 
     @Transactional
     Login changePassword(Access access, String oldPassword, String newPassword) {
         AccountRow account = required(access.userId());
+        if (account.getAuthVersion() != access.authVersion()) {
+            throw unauthorized("登录已失效，请重新登录");
+        }
         PasswordRules.check(newPassword);
         if (!encoder.matches(oldPassword == null ? "" : oldPassword, account.getPasswordHash())) {
             throw badRequest("原密码不正确");
@@ -109,15 +113,15 @@ class AuthService {
         if (grantId == null) {
             throw badRequest("请选择授权");
         }
-        AccountRow account = required(access.userId());
-        if (account.getAuthVersion() != access.authVersion()) {
-            throw unauthorized("登录已失效，请重新登录");
-        }
-        boolean owned = grantsOf(account.getId()).stream().anyMatch(grant -> grant.id() == grantId);
+        // 复用本次请求刚核对过的授权和版本，避免二次查询把并发重置后的版本写回旧会话。
+        Identity current = access.identity();
+        boolean owned = current.grants().stream().anyMatch(grant -> grant.id() == grantId);
         if (!owned) {
             throw forbidden("不能切换到该授权");
         }
-        return reload(account.getId(), grantId);
+        Identity selected = new Identity(current.id(), current.username(), current.realName(),
+                current.mustChangePassword(), grantId, current.grants());
+        return new Login(selected, access.authVersion(), grantId);
     }
 
     UserPage page(Access actor, int page, int size) {

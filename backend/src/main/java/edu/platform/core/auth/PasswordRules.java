@@ -4,11 +4,11 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-final class PasswordRules {
+public final class PasswordRules {
     private PasswordRules() {
     }
 
-    static void check(String password) {
+    public static void check(String password) {
         int characters = password == null ? 0 : password.codePointCount(0, password.length());
         int bytes = password == null ? 0 : password.getBytes(StandardCharsets.UTF_8).length;
         if (password == null || password.isBlank() || characters < 8 || characters > 64 || bytes > 72) {

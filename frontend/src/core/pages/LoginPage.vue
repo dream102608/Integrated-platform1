@@ -19,7 +19,7 @@ function login() {
   run(async () => {
     identity.value = await auth.login(account.value.trim(), password.value)
     password.value = ''
-    await router.replace(identity.value.mustChangePassword ? '/password' : '/profile')
+    await router.replace(identity.value.mustChangePassword ? '/password' : '/dashboard')
   })
 }
 </script>

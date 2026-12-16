@@ -6,6 +6,7 @@ import 'element-plus/es/components/pagination/style/css'
 import { Refresh } from '@element-plus/icons-vue'
 import PasswordForm from '../components/PasswordForm.vue'
 import { users } from '../api'
+import { accountStatuses } from '../management'
 import { identity, useAction } from '../session'
 
 const page = ref(1)
@@ -13,7 +14,6 @@ const size = 10
 const total = ref(0)
 const records = ref([])
 const { pending, error, run } = useAction()
-const statusText = { ACTIVE: '已启用', DISABLED: '已停用' }
 
 function load(nextPage = page.value) {
   return run(async () => {
@@ -56,8 +56,8 @@ async function confirm({ newPassword } = {}) {
   <section class="panel">
     <div class="heading">
       <div>
-        <h1>账号管理</h1>
-        <p class="muted">全平台账号，按编号升序。</p>
+        <h1>账号安全</h1>
+        <p class="muted">仅平台超级管理员可启停其他账号或重置密码。</p>
       </div>
       <el-button :icon="Refresh" :loading="pending" :disabled="saving" @click="load(page)">刷新</el-button>
     </div>
@@ -75,7 +75,7 @@ async function confirm({ newPassword } = {}) {
             <td data-label="姓名">{{ user.realName }}</td>
             <td data-label="账号状态">
               <span class="badge" :class="user.userStatus === 'ACTIVE' ? 'success' : user.userStatus === 'DISABLED' ? 'danger' : ''">
-                {{ statusText[user.userStatus] || user.userStatus }}
+                {{ accountStatuses[user.userStatus] || user.userStatus }}
               </span>
             </td>
             <td data-label="登录改密">{{ user.mustChangePassword ? '下次登录须改密' : '无需改密' }}</td>
@@ -120,19 +120,5 @@ async function confirm({ newPassword } = {}) {
 </template>
 
 <style scoped>
-.heading .muted { margin-top: 6px; }
-.table-wrap { overflow-x: auto; margin-top: 24px; }
-table { width: 100%; border-collapse: collapse; }
-th, td { padding: 15px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
-th { background: #f4f8f7; color: var(--subtle); font-weight: 500; }
-td:first-child, td:nth-child(2) { word-break: break-all; }
 td div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
-
-@media (max-width: 760px) {
-  thead { display: none; }
-  tr { display: block; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; }
-  td { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 0; text-align: right; }
-  td::before { content: attr(data-label); color: var(--subtle); white-space: nowrap; }
-}
 </style>
