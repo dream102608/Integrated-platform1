@@ -12,3 +12,6 @@ services:
     volumes:
       - ./backend/src/main/resources/db/core/V001__identity.sql:/docker-entrypoint-initdb.d/V001__identity.sql:ro
       - ./backend/src/main/resources/db/core/V002__management.sql:/docker-entrypoint-initdb.d/V002__management.sql:ro
+      - ./backend/src/main/resources/db/modules/practice/V003__practice.sql:/docker-entrypoint-initdb.d/V003__practice.sql:ro
+      - ./backend/src/main/resources/db/modules/course/V004__course.sql:/docker-entrypoint-initdb.d/V004__course.sql:ro
+      - ./backend/src/main/resources/db/modules/course/V005__withdrawal.sql:/docker-entrypoint-initdb.d/V005__withdrawal.sql:ro
