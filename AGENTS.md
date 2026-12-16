@@ -30,6 +30,10 @@
 
 ## 变更记录
 
+### 2026-12-16 启动时纠正导入乱码
+
+网站上姓名和组织名乱码，是 UTF-8 的 SQL 被 Latin-1 客户端写入数据库，不是页面源码写错。`application.yml` 的连接初始化执行 `SET NAMES utf8mb4`；V001–V006、演示数据和两套业务脚本开头也固定该字符集。`core/system/StoredTextRepair` 只修正十六进制里含 `C3` 的乱码记录，正常中文保持不变。重启已部署的后端后自动生效，用户不用执行 SQL。
+
 ### 2026-12-16 注册改为填写姓名
 
 学生注册不再自选用户名，改为填写姓名。姓名去空白后不能为空、最长 50 个字符，不能是 11 位纯数字，并同时写入 `sys_user.username` 与 `real_name`，随后用姓名或手机号登录。接口改为 `{inviteCode,studentNo,realName,password}`，成功返回 `{realName}`。登录页去掉「系统状态」入口，登录框提示改为姓名、用户名或手机号。涉及 `LoginPage.vue`、`api.js`、`DirectoryRules`、`DirectoryService`、`RegistrationService`、`RegistrationTest`、`docs/API_CONTRACT.md` 和 `README.md`。

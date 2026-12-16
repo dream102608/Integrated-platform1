@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- 独立依赖公共表。班级换院时保留班级 ID，管理范围随组织树更新。
 CREATE TABLE practice_project (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,

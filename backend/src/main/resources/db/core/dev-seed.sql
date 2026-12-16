@@ -2,6 +2,7 @@
 -- 仅用于执行过 V001、V002 的独立演示库。非空库直接跳过，重跑不还原密码、不追加授权。
 -- 账号均为虚构数据。初始密码是 ChangeMe1，首次登录必须修改。
 -- 不要把该密码用于正式环境。
+SET NAMES utf8mb4;
 
 START TRANSACTION;
 SET @empty_demo = NOT EXISTS (SELECT 1 FROM sys_user) AND NOT EXISTS (SELECT 1 FROM sys_org WHERE id <> 1);

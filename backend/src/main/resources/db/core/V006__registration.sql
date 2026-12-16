@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- 一个校内学号只有一个注册名额。重新签发替换摘要，已使用的记录保留用于追溯。
 -- 邀请不是账号：签发时不创建 sys_user，也不能用于密码登录或获取任何业务数据。
 CREATE TABLE sys_registration_invite (

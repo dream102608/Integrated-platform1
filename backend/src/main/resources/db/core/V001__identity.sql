@@ -1,3 +1,6 @@
+-- 先固定本次连接的字符集，避免 UTF-8 脚本被 Latin-1 客户端拆开保存。
+SET NAMES utf8mb4;
+
 CREATE TABLE sys_org (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     parent_id BIGINT,
