@@ -1,9 +1,10 @@
 spring:
   datasource:
-    url: ${DB_URL:jdbc:mysql://127.0.0.1:3307/teaching?characterEncoding=UTF-8&connectTimeout=2000}
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3307/teaching?characterEncoding=UTF-8&connectionCollation=utf8mb4_0900_ai_ci&connectTimeout=2000}
     username: ${DB_USERNAME:teaching}
     password: ${DB_PASSWORD:}
     hikari:
+      connection-init-sql: SET NAMES utf8mb4
       initialization-fail-timeout: -1
       connection-timeout: 3000
       minimum-idle: 0

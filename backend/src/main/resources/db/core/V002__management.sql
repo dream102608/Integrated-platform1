@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- 已部署的 V001 不回写。离校只影响学籍，账号是否能登录仍由 user_status 决定。
 ALTER TABLE sys_user
     ADD COLUMN school_status VARCHAR(16) NULL,

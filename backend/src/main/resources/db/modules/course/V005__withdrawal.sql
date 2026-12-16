@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- 撤回保留原答卷、评分人、成绩和发布时间，不将旧成绩覆盖为 0。
 ALTER TABLE course_attempt
     ADD COLUMN withdrawn_at DATETIME,

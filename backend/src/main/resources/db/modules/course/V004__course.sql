@@ -1,4 +1,6 @@
 -- 开课班级决定管理范围；学校管理员开放后，学生选课范围按 school_id 判断。
+SET NAMES utf8mb4;
+
 CREATE TABLE course (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     class_id BIGINT NOT NULL,
