@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:33769/teaching_auth_test?characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false&connectTimeout=2000
+    username: root
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/core/V001__identity.sql

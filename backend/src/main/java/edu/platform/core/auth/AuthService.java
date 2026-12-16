@@ -1,0 +1,195 @@
+package edu.platform.core.auth;
+
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+class AuthService {
+    static final String USER_ID = "AUTH_USER_ID";
+    static final String VERSION = "AUTH_VERSION";
+    static final String GRANT_ID = "AUTH_GRANT_ID";
+
+    private final AuthMapper mapper;
+    private final PasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final String dummyHash = encoder.encode("unused-local-password");
+
+    AuthService(AuthMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    Login login(String account, String password) {
+        String normalized = account == null ? "" : account.trim();
+        List<AccountRow> found = normalized.isEmpty() || normalized.length() > 64
+                ? List.of() : mapper.findByAccount(normalized);
+        AccountRow accountRow = found.size() == 1 ? found.get(0) : null;
+        boolean matches = encoder.matches(password == null ? "" : password,
+                accountRow == null ? dummyHash : accountRow.getPasswordHash());
+        if (accountRow == null || !matches) {
+            throw unauthorized("账号或密码错误");
+        }
+        if (!"ACTIVE".equals(accountRow.getUserStatus())) {
+            throw unauthorized("账号已停用，不能登录");
+        }
+        List<Identity.Grant> grants = grantsOf(accountRow.getId());
+        if (grants.isEmpty()) {
+            throw unauthorized("账号没有可用授权，不能登录");
+        }
+        Identity.Grant active = grants.get(0);
+        return new Login(identity(accountRow, active.id(), grants), accountRow.getAuthVersion(), active.id());
+    }
+
+    Access restore(long userId, long authVersion, long grantId) {
+        AccountRow account = mapper.findById(userId);
+        if (account == null || account.getAuthVersion() != authVersion) {
+            throw unauthorized("登录已失效，请重新登录");
+        }
+        if (!"ACTIVE".equals(account.getUserStatus())) {
+            throw unauthorized("账号已停用，不能继续操作");
+        }
+        List<Identity.Grant> grants = grantsOf(userId);
+        Identity.Grant active = grants.stream().filter(grant -> grant.id() == grantId).findFirst()
+                .orElseThrow(() -> unauthorized("当前授权已失效，请重新登录"));
+        return new Access(userId, authVersion, grantId, active.roleCode(),
+                account.isMustChangePassword(), identity(account, grantId, grants));
+    }
+
+    @Transactional
+    Login changePassword(Access access, String oldPassword, String newPassword) {
+        AccountRow account = required(access.userId());
+        PasswordRules.check(newPassword);
+        if (!encoder.matches(oldPassword == null ? "" : oldPassword, account.getPasswordHash())) {
+            throw badRequest("原密码不正确");
+        }
+        if (oldPassword.equals(newPassword) || encoder.matches(newPassword, account.getPasswordHash())) {
+            throw badRequest("新密码不能与当前密码相同");
+        }
+        replacePassword(account, encoder.encode(newPassword), false, access.userId(), "PASSWORD_CHANGED");
+        return reload(account.getId(), access.grantId());
+    }
+
+    @Transactional
+    void resetPassword(Access actor, long targetId, String newPassword) {
+        requirePlatformAdmin(actor);
+        if (actor.userId() == targetId) {
+            throw forbidden("不能重置自己的密码，请使用修改密码");
+        }
+        AccountRow target = required(targetId);
+        PasswordRules.check(newPassword);
+        if (encoder.matches(newPassword, target.getPasswordHash())) {
+            throw badRequest("新密码不能与当前密码相同");
+        }
+        replacePassword(target, encoder.encode(newPassword), true, actor.userId(), "PASSWORD_RESET");
+    }
+
+    @Transactional
+    void changeStatus(Access actor, long targetId, String status) {
+        requirePlatformAdmin(actor);
+        if (!"ACTIVE".equals(status) && !"DISABLED".equals(status)) {
+            throw badRequest("账号状态只能是 ACTIVE 或 DISABLED");
+        }
+        if (actor.userId() == targetId) {
+            throw forbidden("不能修改自己的账号状态");
+        }
+        AccountRow target = required(targetId);
+        if (status.equals(target.getUserStatus())) {
+            throw conflict("账号已是该状态");
+        }
+        if (mapper.updateStatus(targetId, status, target.getAuthVersion()) != 1) {
+            throw conflict("账号状态已变化，请刷新后重试");
+        }
+        mapper.insertAudit(actor.userId(), "ACTIVE".equals(status) ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED", targetId);
+    }
+
+    Login switchGrant(Access access, Long grantId) {
+        if (grantId == null) {
+            throw badRequest("请选择授权");
+        }
+        AccountRow account = required(access.userId());
+        if (account.getAuthVersion() != access.authVersion()) {
+            throw unauthorized("登录已失效，请重新登录");
+        }
+        boolean owned = grantsOf(account.getId()).stream().anyMatch(grant -> grant.id() == grantId);
+        if (!owned) {
+            throw forbidden("不能切换到该授权");
+        }
+        return reload(account.getId(), grantId);
+    }
+
+    UserPage page(Access actor, int page, int size) {
+        requirePlatformAdmin(actor);
+        if (page < 1 || size < 1 || size > 100) {
+            throw badRequest("页码须从 1 开始，每页数量为 1 至 100");
+        }
+        long total = mapper.countUsers();
+        List<UserPage.UserItem> records = mapper.pageUsers((page - 1L) * size, size).stream()
+                .map(row -> new UserPage.UserItem(row.getId(), row.getUsername(), row.getRealName(),
+                        row.getUserStatus(), row.isMustChangePassword()))
+                .toList();
+        return new UserPage(total, records);
+    }
+
+    private Login reload(long userId, long grantId) {
+        AccountRow account = required(userId);
+        return new Login(identity(account, grantId, grantsOf(userId)), account.getAuthVersion(), grantId);
+    }
+
+    private void replacePassword(AccountRow account, String hash, boolean mustChange, long actorId, String action) {
+        if (mapper.updatePassword(account.getId(), hash, mustChange, account.getAuthVersion()) != 1) {
+            throw conflict("账号状态已变化，请刷新后重试");
+        }
+        mapper.insertAudit(actorId, action, account.getId());
+    }
+
+    private AccountRow required(long userId) {
+        AccountRow account = mapper.findById(userId);
+        if (account == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
+        }
+        return account;
+    }
+
+    private List<Identity.Grant> grantsOf(long userId) {
+        return mapper.findGrants(userId).stream()
+                .map(row -> new Identity.Grant(row.getId(), row.getRoleCode(), row.getRoleName(),
+                        row.getOrgId(), row.getOrgName()))
+                .toList();
+    }
+
+    private Identity identity(AccountRow account, long grantId, List<Identity.Grant> grants) {
+        return new Identity(account.getId(), account.getUsername(), account.getRealName(),
+                account.isMustChangePassword(), grantId, grants);
+    }
+
+    private void requirePlatformAdmin(Access access) {
+        if (access.mustChangePassword()) {
+            throw forbidden("请先修改密码");
+        }
+        if (!"PLATFORM_ADMIN".equals(access.roleCode())) {
+            throw forbidden("当前身份无权管理账号");
+        }
+    }
+
+    private static ResponseStatusException unauthorized(String message) {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, message);
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    private static ResponseStatusException forbidden(String message) {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
+    }
+
+    private static ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
+    record Login(Identity identity, long authVersion, long grantId) {
+    }
+}

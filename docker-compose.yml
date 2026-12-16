@@ -1,0 +1,13 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: teaching
+      MYSQL_USER: teaching
+      MYSQL_PASSWORD: teaching
+      MYSQL_ROOT_PASSWORD: teaching-root
+    ports:
+      - "3307:3306"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - ./backend/src/main/resources/db/core/V001__identity.sql:/docker-entrypoint-initdb.d/V001__identity.sql:ro
