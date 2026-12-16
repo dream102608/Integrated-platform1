@@ -52,6 +52,16 @@ class CourseService implements ModuleEntry {
     @Override public String id() { return "course"; }
     @Override public boolean visibleTo(Access actor) { return true; }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Summary summarize(Access actor, List<Long> orgIds) {
+        if (student(actor)) {
+            return mapper.studentSummary(actor.userId(), actor.orgId());
+        }
+        boolean canOpen = "PLATFORM_ADMIN".equals(actor.roleCode()) || "SCHOOL_ADMIN".equals(actor.roleCode());
+        return Summary.staff(mapper.pendingWork(orgIds, actor.userId(), access.canReview(actor), canOpen));
+    }
+
     @Transactional(readOnly = true)
     List<View> list(Access actor) {
         var scope = access.visible(actor);

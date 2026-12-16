@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { canManageDirectory, canManageUsers, identity, restoreSession } from './session'
+import { canManageDirectory, canManageUsers, identity, restoreSession, syncOtherTabs } from './session'
 import { moduleRoutes } from './modules'
 import { getDashboard } from './api'
 import LoginPage from './pages/LoginPage.vue'
@@ -11,7 +11,9 @@ import PasswordPage from './pages/PasswordPage.vue'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', name: 'login', component: LoginPage, meta: { title: '账号登录' } },
+    { path: '/login', name: 'login', component: LoginPage, meta: { title: '账号登录', guest: true } },
+    { path: '/register', name: 'register', component: LoginPage, props: { registering: true },
+      meta: { title: '学生注册', guest: true } },
     { path: '/status', name: 'status', component: StatusPage, meta: { title: '系统状态' } },
     { path: '/profile', name: 'profile', component: ProfilePage, meta: { title: '我的身份' } },
     { path: '/password', name: 'password', component: PasswordPage, meta: { title: '修改密码' } },
@@ -25,12 +27,15 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
+syncOtherTabs(router)
+
 router.beforeEach(async to => {
-  if (identity.value === undefined) await restoreSession()
+  // 初次加载和登录后的受保护导航向服务器核对身份，避免沿用已停用的账号或已撤销的角色。
+  if (identity.value === undefined || (identity.value && to.name !== 'status')) await restoreSession()
   if (to.name === 'status') return
-  if (!identity.value) return to.name === 'login' || '/login'
+  if (!identity.value) return to.meta.guest || '/login'
   if (identity.value.mustChangePassword) return to.name === 'password' || '/password'
-  if (to.name === 'login') return '/dashboard'
+  if (to.meta.guest) return '/dashboard'
   // 书签直达也要核对后端实际注册的入口，避免只关后端时仍展示可操作的页面。
   if (to.meta.moduleId) {
     try {

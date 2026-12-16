@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { Key } from '@element-plus/icons-vue'
 import { auth } from '../api'
-import { activeGrant, identity, useAction } from '../session'
+import { activeGrant, identity, setIdentity, useAction } from '../session'
 import UserFiles from '../components/UserFiles.vue'
 
 const router = useRouter()
@@ -11,7 +11,7 @@ const { pending, error, run } = useAction()
 
 function switchGrant(id) {
   run(async () => {
-    identity.value = await auth.grant(id)
+    setIdentity(await auth.grant(id))
     ElMessage.success(activeGrant.value ? `已切换至${activeGrant.value.roleName}` : '已切换当前身份')
     // 从新的授权重新进入工作台，不能复用切换前的范围统计和模块入口。
     await router.replace('/dashboard')

@@ -37,6 +37,12 @@ class CourseTest extends CoreIntegrationTest {
         return course + "/attempts/" + jdbc.queryForObject("SELECT MAX(id) FROM course_attempt", Long.class) + "/publish";
     }
 
+    private ResultActions dashboard(MockHttpSession actor, int pending) throws Exception {
+        return mvc.perform(get("/api/dashboard").session(actor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.summaries.course.pending").value(pending));
+    }
+
     @Test
     void schoolOpensThenStudyExamFailRetryAndAwardOnce() throws Exception {
         var teacher = sessionOf("class.teacher");
@@ -44,12 +50,16 @@ class CourseTest extends CoreIntegrationTest {
         var student = sessionOf("student.one");
         String c = create(teacher);
         send(teacher, c + "/submit-review", "{}").andExpect(status().isOk());
+        dashboard(admin, 1);
         send(admin, c + "/review", YES).andExpect(status().isOk());
+        dashboard(admin, 0);
+        dashboard(sessionOf("school.admin"), 1);
         send(student, c + "/enroll", "{}").andExpect(status().isNotFound());
         send(admin, c + "/open", "{}").andExpect(status().isForbidden());
         send(sessionOf("school.admin"), c + "/open", "{}").andExpect(status().isOk());
         mvc.perform(get(ROOT).session(student)).andExpect(jsonPath("$.data[0].lessons[0].url").doesNotExist());
         send(student, c + "/enroll", "{}").andExpect(status().isOk());
+        dashboard(student, 1);
         send(student, c + "/enroll", "{}").andExpect(status().isConflict());
         send(student, c + "/attempts", PAPER).andExpect(status().isConflict());
         long lesson = jdbc.queryForObject("SELECT id FROM course_lesson", Long.class);
@@ -64,6 +74,8 @@ class CourseTest extends CoreIntegrationTest {
         mvc.perform(get(ROOT).session(student)).andExpect(jsonPath("$.data[0].questions[0].answer").doesNotExist())
                 .andExpect(jsonPath("$.data[0].questions[0].options[0]").value("2"));
         send(student, c + "/attempts", PAPER).andExpect(status().isOk());
+        dashboard(student, 0);
+        dashboard(teacher, 1);
         send(student, c + "/attempts", PAPER).andExpect(status().isConflict());
         mvc.perform(get(ROOT).session(student))
                 .andExpect(jsonPath("$.data[0].enrollments[0].attempts[0].objectiveScore").doesNotExist());
@@ -71,10 +83,13 @@ class CourseTest extends CoreIntegrationTest {
                 .andExpect(jsonPath("$.data[0].enrollments[0].attempts[0].objectiveScore").value(70));
         send(teacher, latest(c), "{\"manualScore\":31}").andExpect(status().isBadRequest());
         send(teacher, latest(c), "{\"manualScore\":0}").andExpect(status().isOk());
+        dashboard(student, 1);
+        dashboard(teacher, 0);
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM course_award", Integer.class));
         send(student, c + "/attempts", PAPER).andExpect(status().isOk());
         String publish = latest(c);
         send(teacher, publish, "{\"manualScore\":20}").andExpect(status().isOk());
+        dashboard(student, 0).andExpect(jsonPath("$.data.summaries.course.validHours").value(3));
         send(teacher, publish, "{\"manualScore\":20}").andExpect(status().isConflict());
         send(student, c + "/attempts", PAPER).andExpect(status().isConflict());
         mvc.perform(get(ROOT).session(sessionOf("student.one")))
@@ -88,12 +103,18 @@ class CourseTest extends CoreIntegrationTest {
         send(teacher, withdraw, reason).andExpect(status().isForbidden());
         send(admin, withdraw, "{}").andExpect(status().isBadRequest());
         send(admin, withdraw, reason).andExpect(status().isOk());
+        dashboard(student, 1)
+                .andExpect(jsonPath("$.data.summaries.course.validHours").value(0))
+                .andExpect(jsonPath("$.data.summaries.course.certificates").value(0));
         send(admin, withdraw, reason).andExpect(status().isConflict());
         mvc.perform(get(ROOT).session(student))
                 .andExpect(jsonPath("$.data[0].enrollments[0].certificateNo").doesNotExist())
                 .andExpect(jsonPath("$.data[0].enrollments[0].attempts[0].withdrawReason").value("评分复核"));
         send(student, c + "/attempts", PAPER).andExpect(status().isOk());
         send(teacher, latest(c), "{\"manualScore\":20}").andExpect(status().isOk());
+        dashboard(student, 0)
+                .andExpect(jsonPath("$.data.summaries.course.validHours").value(3))
+                .andExpect(jsonPath("$.data.summaries.course.certificates").value(1));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM course_award", Integer.class));
         assertEquals(3, jdbc.queryForObject("SELECT SUM(hours) FROM course_award WHERE revoked_at IS NULL", Integer.class));
         assertEquals(1, jdbc.queryForObject(

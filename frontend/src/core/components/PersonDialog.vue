@@ -5,16 +5,18 @@ import { orgs, users } from '../api'
 import { allowedRoles, passwordError, useAction } from '../session'
 import { buildOrgTree, orgNames, orgRows, roleNames, roleOrgTypes, schoolStatuses } from '../management'
 
-// 新增与导入使用相同的组织选择、初始密码规则；编辑仅允许改资料和学籍。
+// 邀请、导入只选当前授权下的班级。邀请时由学生自设用户名和密码，管理员只核对资料。
 // 父级在关闭时销毁本组件，所以每次打开只处理一个目标、一次提交。
 const props = defineProps({
   mode: { type: String, required: true },
   person: Object,
 })
 const emit = defineEmits(['closed', 'saved'])
+const creating = props.mode === 'create'
 const editing = props.mode === 'edit'
 const importing = props.mode === 'import'
-const title = { create: '新增人员', edit: '编辑人员', import: '导入学生' }[props.mode]
+const inviting = props.mode === 'invite'
+const title = { create: '新增人员', edit: '编辑人员', import: '导入学生', invite: '邀请注册' }[props.mode]
 const visible = ref(true)
 const file = ref(null)
 const result = ref(null)
@@ -45,12 +47,13 @@ function validate() {
     if (!form.realName.trim() || [...form.realName.trim()].length > 100) return '姓名须为 1–100 个字符'
     if (form.mobile.trim() && !/^1\d{10}$/.test(form.mobile.trim())) return '手机号须为以 1 开头的 11 位数字'
     if (editing) return ''
+    if (isStudent.value && (!form.studentNo.trim() || [...form.studentNo.trim()].length > 64)) {
+      return '学号须为 1–64 个字符'
+    }
+    if (inviting) return ''
     const username = form.username.trim()
     if (!/^[A-Za-z0-9._-]{3,64}$/.test(username) || /^\d{11}$/.test(username)) {
       return '用户名须为 3–64 位字母、数字、点、下划线或短横线，不能是 11 位纯数字'
-    }
-    if (isStudent.value && (!form.studentNo.trim() || [...form.studentNo.trim()].length > 64)) {
-      return '学号须为 1–64 个字符'
     }
   } else {
     if (!file.value || !/\.xlsx$/i.test(file.value.name)) return '请选择 .xlsx 格式的学生名单'
@@ -68,6 +71,8 @@ async function submit() {
     const profile = { realName: form.realName.trim(), mobile: form.mobile.trim() || null }
     if (editing) {
       await users.update(props.person.id, { ...profile, schoolStatus: isStudent.value ? form.schoolStatus : null })
+    } else if (inviting) {
+      result.value = await users.invite({ ...profile, orgId: form.orgId, studentNo: form.studentNo.trim() })
     } else if (importing) {
       result.value = await users.importStudents(form.orgId, form.password, file.value)
       file.value = null
@@ -78,13 +83,23 @@ async function submit() {
       })
     }
   })
-  if (!done) return
+  // 发码不等于开户，不刷新人员列表；邀请码仅保留在当前弹窗，关闭后不可回看。
+  if (!done || inviting) return
   form.password = ''
   emit('saved')
   // 导入可能只成功一部分：保留服务端返回的原表行号，不能用统一的成功提示覆盖。
   if (!importing) {
     ElMessage.success(`${title}成功`)
     visible.value = false
+  }
+}
+
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(result.value.inviteCode)
+    ElMessage.success('邀请码已复制')
+  } catch {
+    ElMessage.warning('无法自动复制，请选中邀请码手动复制')
   }
 }
 </script>
@@ -97,6 +112,16 @@ async function submit() {
       <p class="error" role="alert">{{ loadError }}</p>
       <el-button @click="loadOrgs">重新加载</el-button>
     </div>
+    <template v-else-if="inviting && result">
+      <p role="status">已为 {{ form.realName }}（{{ form.studentNo }}）生成邀请码</p>
+      <code id="generated-invite-code">{{ result.inviteCode }}</code>
+      <p class="muted">有效期至 <time :datetime="result.expiresAt">{{ result.expiresAt.replace('T', ' ').slice(0, 19) }}</time></p>
+      <p class="notice">邀请码仅展示一次，关闭后无法查看。请私下交给学生本人，在登录页选择“学生注册”。</p>
+      <div class="actions">
+        <el-button @click="visible = false">完成</el-button>
+        <el-button type="primary" @click="copyInvite">复制邀请码</el-button>
+      </div>
+    </template>
     <template v-else-if="result">
       <p role="status">批次 #{{ result.batchId }} · 成功 {{ result.successCount }} 人，失败 {{ result.failedCount }} 人</p>
       <template v-if="result.failedCount">
@@ -112,7 +137,8 @@ async function submit() {
     <form v-else @submit.prevent="submit">
       <p v-if="editing" class="muted">{{ person.username }} · {{ person.orgName }}</p>
       <template v-else>
-        <template v-if="!importing">
+        <p v-if="inviting" class="notice">请核对学生资料。邀请码 24 小时内有效，同校同学号再次生成将替换原码。</p>
+        <template v-if="creating">
           <label for="role-code">角色</label>
           <select id="role-code" v-model="form.roleCode" class="field" :disabled="saving" @change="form.orgId = null">
             <option v-for="code in allowedRoles" :key="code" :value="code">{{ roleNames[code] }}</option>
@@ -131,7 +157,7 @@ async function submit() {
         <input id="student-file" type="file" accept=".xlsx" :disabled="saving" @change="file = $event.target.files[0]" />
       </template>
       <template v-else>
-        <template v-if="!editing">
+        <template v-if="creating">
           <label for="new-user">用户名</label>
           <el-input id="new-user" v-model="form.username" :disabled="saving" autocomplete="off" placeholder="3–64 位，不能为 11 位纯数字" />
         </template>
@@ -151,7 +177,7 @@ async function submit() {
           <p class="muted">标记离校不会停用账号。</p>
         </template>
       </template>
-      <template v-if="!editing">
+      <template v-if="creating || importing">
         <label for="initial-password">{{ importing ? '本批次初始密码' : '初始密码' }}</label>
         <el-input id="initial-password" v-model="form.password" type="password" show-password
           :disabled="saving" autocomplete="new-password" placeholder="8–64 个字符，最多 72 个 UTF-8 字节" />
@@ -162,7 +188,7 @@ async function submit() {
       <div class="actions">
         <el-button :disabled="saving" @click="visible = false">取消</el-button>
         <el-button type="primary" native-type="submit" :loading="saving" :disabled="!editing && !choices.length">
-          {{ importing ? '开始导入' : '保存' }}
+          {{ inviting ? '生成邀请码' : importing ? '开始导入' : '保存' }}
         </el-button>
       </div>
     </form>
@@ -171,6 +197,18 @@ async function submit() {
 
 <style scoped>
 input[type="file"] { width: 100%; margin-top: 12px; }
+#generated-invite-code {
+  display: block;
+  margin: 14px 0;
+  padding: 12px;
+  border-radius: 8px;
+  color: var(--el-color-primary-dark-2);
+  background: var(--el-color-primary-light-9);
+  font-size: 17px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .muted { margin-top: 6px; }
 .failures { padding: 0; max-height: 45vh; overflow-y: auto; list-style: none; }
 .failures li { padding: 10px 0; border-bottom: 1px solid var(--line); }

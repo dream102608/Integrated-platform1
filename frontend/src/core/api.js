@@ -33,7 +33,10 @@ export const orgs = {
 }
 
 export const auth = {
+  session: () => http.get('/auth/session'),
   login: (account, password) => http.post('/auth/login', { account, password }),
+  register: ({ inviteCode, studentNo, realName, password }) =>
+    http.post('/auth/register', { inviteCode, studentNo, realName, password }),
   me: () => http.get('/auth/me'),
   password: (oldPassword, newPassword) => http.put('/auth/password', { oldPassword, newPassword }),
   grant: (grantId) => http.put('/auth/grant', { grantId }),
@@ -41,6 +44,8 @@ export const auth = {
 }
 
 export const users = {
+  invite: ({ orgId, studentNo, realName, mobile }) =>
+    http.post('/users/invitations', { orgId, studentNo, realName, mobile }),
   directory: (page, size, keyword = '') => http.get('/users/directory', { params: { page, size, keyword } }),
   create: (user) => http.post('/users', user),
   update: (id, changes) => http.put(`/users/${id}`, changes),

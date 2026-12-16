@@ -6,6 +6,26 @@ import { creatableRoles } from './management'
 
 // undefined 表示尚未从服务器恢复会话，null 表示未登录。
 export const identity = shallowRef()
+// 同源标签共享 Session Cookie。只广播“发生变化”，身份、密码、邀请码均不写入浏览器存储。
+const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('platform-session') : null
+let revision = 0
+
+export function setIdentity(value) {
+  revision++
+  identity.value = value
+  changes?.postMessage('changed')
+}
+
+export function syncOtherTabs(router) {
+  if (!changes) return
+  changes.onmessage = async () => {
+    // 先卸载原授权下的页面，避免旧列表、附件或答卷留在新账号的界面上。
+    revision++
+    identity.value = undefined
+    await restoreSession()
+    await router.replace(identity.value ? '/dashboard' : '/login')
+  }
+}
 export const activeGrant = computed(() =>
   identity.value?.grants?.find(grant => grant.id === identity.value.activeGrantId) ?? null,
 )
@@ -28,11 +48,15 @@ export function passwordError(password, label = '初始密码') {
 }
 
 export async function restoreSession() {
+  const current = ++revision
   try {
-    identity.value = await auth.me()
+    // 访客探测不会制造 401；已有身份的导航走受保护的本人接口，对齐服务端的失效语义。
+    const value = identity.value ? await auth.me() : await auth.session()
+    if (current === revision) identity.value = value
   } catch (error) {
+    if (current !== revision) return
     identity.value = null
-    if (error.status !== 401) ElMessage.error(error.message)
+    ElMessage.error(error.message)
   }
 }
 
@@ -46,18 +70,23 @@ export function useAction() {
     if (pending.value) return false
     pending.value = true
     error.value = ''
+    const startedAs = identity.value
     try {
       await action()
       return true
     } catch (err) {
-      if (identity.value && (err.status === 401 || err.status === 403)) {
-        ElMessage.error(err.message)
-        if (err.status === 401) identity.value = null
-        else await restoreSession()
-        await router.replace(identity.value ? '/profile' : '/login')
-      } else {
-        error.value = err.message || '操作失败，请稍后重试'
+      if (startedAs && identity.value === startedAs && (err.status === 401 || err.status === 403)) {
+        // 403 可能是某个业务动作不允许，不一定是登录失效。只在身份改变时离开当前表单。
+        await restoreSession()
+        const now = identity.value
+        if (!now || now.id !== startedAs.id || now.activeGrantId !== startedAs.activeGrantId ||
+            now.mustChangePassword !== startedAs.mustChangePassword) {
+          ElMessage.error(err.message)
+          await router.replace(now ? '/dashboard' : '/login')
+          return false
+        }
       }
+      error.value = err.message || '操作失败，请稍后重试'
       return false
     } finally {
       pending.value = false

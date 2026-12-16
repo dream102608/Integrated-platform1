@@ -15,3 +15,4 @@ services:
       - ./backend/src/main/resources/db/modules/practice/V003__practice.sql:/docker-entrypoint-initdb.d/V003__practice.sql:ro
       - ./backend/src/main/resources/db/modules/course/V004__course.sql:/docker-entrypoint-initdb.d/V004__course.sql:ro
       - ./backend/src/main/resources/db/modules/course/V005__withdrawal.sql:/docker-entrypoint-initdb.d/V005__withdrawal.sql:ro
+      - ./backend/src/main/resources/db/core/V006__registration.sql:/docker-entrypoint-initdb.d/V006__registration.sql:ro

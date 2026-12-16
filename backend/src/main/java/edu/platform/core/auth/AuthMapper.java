@@ -10,12 +10,23 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 interface AuthMapper {
     @Select("""
+            <script>
             SELECT id, username, real_name, password_hash, user_status,
                    must_change_password, auth_version
             FROM sys_user
-            WHERE username = #{account} OR mobile = #{account}
+            WHERE <choose>
+                <when test="mobile">mobile</when>
+                <otherwise>username</otherwise>
+            </choose> = #{account}
+            </script>
             """)
-    List<AccountRow> findByAccount(String account);
+    AccountRow findByAccount(@Param("account") String account, @Param("mobile") boolean mobile);
+
+    @Select("""
+            SELECT id, username, real_name, user_status, must_change_password, auth_version
+            FROM sys_user WHERE id = #{id}
+            """)
+    AccountRow sessionUser(long id);
 
     @Select("""
             SELECT id, username, real_name, password_hash, user_status,

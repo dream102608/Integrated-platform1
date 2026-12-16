@@ -36,6 +36,15 @@ class PracticeService implements ModuleEntry {
     @Override public String id() { return "practice"; }
     @Override public boolean visibleTo(Access actor) { return true; }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Summary summarize(Access actor, List<Long> orgIds) {
+        if (student(actor)) {
+            return mapper.studentSummary(actor.userId(), actor.orgId(), LocalDateTime.now());
+        }
+        return Summary.staff(mapper.pendingWork(orgIds, actor.userId(), access.canReview(actor)));
+    }
+
     @Transactional(readOnly = true)
     List<View> list(Access actor) {
         Long self = student(actor) ? actor.userId() : null;

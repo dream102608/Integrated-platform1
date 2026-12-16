@@ -3,6 +3,7 @@ package edu.platform.modules.practice;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import edu.platform.core.modules.ModuleEntry.Summary;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
@@ -34,6 +35,35 @@ interface PracticeMapper {
             </script>
             """)
     List<Project> projects(List<Long> classes, Long self);
+
+    // 以参与记录为粒度，而非提交历史；驳回重交多次也只算一个任务、一份时长。
+    @Select("""
+            SELECT COUNT(CASE WHEN u.school_status='IN_SCHOOL' AND p.status='PUBLISHED'
+                       AND (t.status IN ('CHECKED','REJECTED') OR
+                            (t.status='SIGNED' AND p.starts_at <= #{now} AND p.ends_at > #{now}))
+                       THEN 1 END),
+                   COALESCE(SUM(a.hours),0), COUNT(a.participant_id)
+            FROM practice_participant t
+            JOIN sys_user u ON u.id=t.student_id
+            JOIN practice_project p ON p.id=t.project_id
+            LEFT JOIN practice_award a ON a.participant_id=t.id
+            WHERE t.student_id=#{student} AND p.class_id=#{classId}
+            """)
+    Summary studentSummary(long student, long classId, LocalDateTime now);
+
+    // 待审项目只计项目本身，已发布项目按待审核成果逐份计算。
+    @Select("""
+            <script>
+            SELECT COUNT(DISTINCT CASE WHEN #{admin} AND p.creator_id != #{actor} AND p.status='PENDING'
+                                        THEN p.id END) + COUNT(t.id)
+            FROM practice_project p
+            LEFT JOIN practice_participant t ON t.project_id=p.id AND p.status='PUBLISHED'
+                    AND t.status='SUBMITTED' AND t.student_id != #{actor}
+            WHERE p.class_id IN
+            <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    long pendingWork(List<Long> classes, long actor, boolean admin);
 
     // 一次查询所有可见项目的最新提交，不按人数循环发 SQL。学生端不读取同班同学的成果。
     @Select("""

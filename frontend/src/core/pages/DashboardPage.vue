@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ArrowRight, Refresh } from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, Reading, Refresh } from '@element-plus/icons-vue'
 import { getDashboard, users } from '../api'
 import { moduleRoutes } from '../modules'
 import { schoolStatuses } from '../management'
@@ -20,6 +20,7 @@ const actionNames = {
   ACCOUNT_DISABLED: '停用账号', ACCOUNT_ENABLED: '启用账号',
   ORG_CREATED: '新增组织', ORG_UPDATED: '编辑组织',
   USER_CREATED: '新增人员', USER_UPDATED: '编辑人员',
+  INVITE_ISSUED: '签发学生注册邀请', STUDENT_REGISTERED: '完成学生注册',
   STUDENT_IMPORT: '导入学生', FILE_UPLOADED: '上传附件',
   PRACTICE_SAVED: '保存实践项目', PRACTICE_SUBMITTED: '提交项目审批', PRACTICE_REJECTED: '驳回项目',
   PRACTICE_PUBLISHED: '发布实践项目', PRACTICE_ARCHIVED: '归档实践项目', PRACTICE_SIGNED: '报名实践',
@@ -35,9 +36,9 @@ const targetNames = {
 }
 
 // 两端同时启用才显示入口。公共页面不直接引用任何业务模块组件或接口。
-const entries = computed(() => moduleRoutes.filter(route =>
-  dashboard.value?.modules.includes(route.meta.moduleId),
-))
+const entries = computed(() => moduleRoutes
+  .filter(route => dashboard.value?.modules.includes(route.meta.moduleId))
+  .map(route => ({ route, summary: dashboard.value.summaries?.[route.meta.moduleId] })))
 
 function load() {
   return run(async () => {
@@ -84,6 +85,23 @@ onMounted(load)
     </template>
   </section>
 
+  <!-- 只显示当前授权下已经启用的模块。两个方向分别统计，避免把撤回的课程时长计入档案。 -->
+  <section v-if="entries.length" class="modules" aria-label="业务待办">
+    <router-link v-for="{route, summary} in entries" :key="route.path" class="panel module" :to="route.path">
+      <component :is="route.meta.moduleId === 'practice' ? Calendar : Reading" class="module-icon" aria-hidden="true" />
+      <div>
+        <h2>{{ route.meta.title }}</h2>
+        <p v-if="summary?.validHours != null" class="muted">
+          有效时长 {{ summary.validHours }} 小时 · 证明 {{ summary.certificates }} 份
+        </p>
+      </div>
+      <span v-if="summary" class="badge" :class="{ waiting: summary.pending > 0 }">
+        {{ summary.pending ? `${summary.pending} 项待办` : '暂无待办' }}
+      </span>
+      <ArrowRight class="arrow" aria-hidden="true" />
+    </router-link>
+  </section>
+
   <div v-if="dashboard" class="workspace">
     <section class="panel">
       <h2>{{ canManageDirectory ? '待处理与常用入口' : '常用入口' }}</h2>
@@ -98,9 +116,6 @@ onMounted(load)
       </router-link>
       <router-link v-if="role !== 'STUDENT'" class="entry" to="/directory">
         {{ canManageDirectory ? '人员管理与学生导入' : '查看班级名录' }}<ArrowRight aria-hidden="true" />
-      </router-link>
-      <router-link v-for="route in entries" :key="route.path" class="entry" :to="route.path">
-        {{ route.meta.title }}<ArrowRight aria-hidden="true" />
       </router-link>
       <router-link class="entry" to="/profile">我的身份与附件<ArrowRight aria-hidden="true" /></router-link>
     </section>
@@ -123,6 +138,14 @@ onMounted(load)
 dt, time { color: var(--subtle); font-size: 14px; }
 dd { margin: 4px 0 0; color: #12554e; font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .student dd { font-size: 18px; }
+.modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 20px; margin-top: 20px; }
+.module { display: flex; align-items: center; gap: 14px; padding: 22px; color: var(--ink); }
+.module:hover { border-color: var(--el-color-primary); text-decoration: none; }
+.module-icon { width: 28px; color: var(--el-color-primary); flex-shrink: 0; }
+.module h2 { margin: 0; }
+.module .badge { margin-left: auto; white-space: nowrap; }
+.module .waiting { background: #fff2d6; color: #824407; }
+.arrow { width: 16px; flex-shrink: 0; }
 .workspace { display: grid; grid-template-columns: 2fr 3fr; gap: 20px; margin-top: 20px; align-items: start; }
 h2 { margin-bottom: 16px; }
 .entry, .pending-link { display: flex; align-items: center; justify-content: space-between; padding: 13px 0; }
@@ -133,6 +156,8 @@ h2 { margin-bottom: 16px; }
 .row { flex-wrap: wrap; gap: 6px 12px; padding: 12px 0; }
 time { margin-left: auto; }
 @media (max-width: 800px) {
+  .module { padding: 16px; gap: 10px; }
+  .module .muted { font-size: 13px; }
   .workspace { grid-template-columns: 1fr; }
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

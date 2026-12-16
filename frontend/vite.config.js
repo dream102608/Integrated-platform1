@@ -5,7 +5,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   return {
     plugins: [vue()],
-    cacheDir: 'build/.vite',
+    // 生产构建会清空 build。开发依赖缓存必须独立，否则在 dev 运行时构建会导致 504 白屏。
+    cacheDir: `.vite-cache/${mode}`,
     build: { outDir: 'build' },
     server: {
       proxy: {

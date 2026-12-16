@@ -3,14 +3,14 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PasswordForm from '../components/PasswordForm.vue'
 import { auth } from '../api'
-import { identity, useAction } from '../session'
+import { identity, setIdentity, useAction } from '../session'
 
 const router = useRouter()
 const { pending, error, run } = useAction()
 
 function changePassword({ oldPassword, newPassword }) {
   run(async () => {
-    identity.value = await auth.password(oldPassword, newPassword)
+    setIdentity(await auth.password(oldPassword, newPassword))
     ElMessage.success('密码已修改')
     await router.replace('/dashboard')
   })

@@ -36,6 +36,10 @@ public class ModuleAccess {
         return scope.ids(actor);
     }
 
+    public boolean canReview(Access actor) {
+        return scope.isAdmin(actor);
+    }
+
     public long staff(Access actor, long classId) {
         allow(scope.isAdmin(actor) || "TEACHER".equals(actor.roleCode()));
         scope.requireVisible(actor, classId);
