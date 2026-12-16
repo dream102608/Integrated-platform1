@@ -54,6 +54,16 @@ final class DirectoryRules {
         return value;
     }
 
+    /** 自助注册不再另设用户名，姓名同时作为登录账号。11 位纯数字留给手机号登录。 */
+    static String registrationName(String value) {
+        String name = value == null ? "" : value.strip();
+        int length = name.isEmpty() ? 0 : name.codePointCount(0, name.length());
+        if (length < 1 || length > 50 || name.matches("[0-9]{11}")) {
+            throw badRequest("姓名不能为空，最长 50 个字符，且不能为 11 位纯数字");
+        }
+        return name;
+    }
+
     static String realName(String value) {
         String name = value == null ? "" : value.strip();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 100) {

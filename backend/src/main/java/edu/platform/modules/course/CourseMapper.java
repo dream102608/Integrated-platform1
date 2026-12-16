@@ -1,6 +1,7 @@
 package edu.platform.modules.course;
 
 import com.fasterxml.jackson.annotation.JsonRawValue;
+import edu.platform.core.modules.ModuleEntry.Summary;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,6 +28,41 @@ interface CourseMapper {
             """;
     String IDS = "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>";
     String SCOPE = "<foreach collection='scope' item='org' open='(' separator=',' close=')'>#{org}</foreach>";
+
+    // 有待评阅答卷时，下一步由教师处理。撤回后 valid_enrollment 变为 NULL，
+    // 已作废时长不再显示，学生重新获得学习/重考待办。
+    @Select("""
+            SELECT COUNT(CASE WHEN u.school_status='IN_SCHOOL' AND u.org_id=#{classId}
+                               AND a.valid_enrollment IS NULL AND NOT EXISTS (
+                                 SELECT 1 FROM course_attempt t
+                                 WHERE t.enrollment_id=e.id AND t.published_at IS NULL)
+                               THEN 1 END),
+                   COALESCE(SUM(a.hours),0), COUNT(a.valid_enrollment)
+            FROM course_enrollment e JOIN sys_user u ON u.id=e.student_id
+            JOIN course c ON c.id=e.course_id AND c.school_id=u.school_id AND c.status='OPEN'
+            LEFT JOIN course_award a ON a.valid_enrollment=e.id
+            WHERE e.student_id=#{actor}
+            """)
+    Summary studentSummary(long actor, long classId);
+
+    // 课程和答卷分别限域。全校开放不意味着授课教师可以评阅其他班级。
+    // 与管理列表一致，兼任教师本人选修的课程整体排除。
+    @Select("<script>" + """
+            SELECT COUNT(DISTINCT CASE
+                     WHEN #{admin} AND c.status='PENDING' AND c.creator_id != #{actor} THEN c.id
+                     WHEN #{canOpen} AND c.status='PUBLISHED' THEN c.id END)
+                 + COUNT(CASE WHEN u.org_id IN
+            """ + SCOPE + """
+                       THEN t.id END)
+            FROM course c
+            LEFT JOIN course_enrollment e ON e.course_id=c.id AND c.status='OPEN'
+            LEFT JOIN course_attempt t ON t.enrollment_id=e.id AND t.published_at IS NULL
+            LEFT JOIN sys_user u ON u.id=e.student_id
+            WHERE NOT EXISTS (SELECT 1 FROM course_enrollment mine
+                              WHERE mine.course_id=c.id AND mine.student_id=#{actor})
+              AND c.class_id IN
+            """ + SCOPE + "</script>")
+    long pendingWork(List<Long> scope, long actor, boolean admin, boolean canOpen);
 
     @Select("<script>" + HEADER + """
             <choose>

@@ -69,7 +69,6 @@ class DirectoryService {
     long create(Access actor, DirectoryController.Create request) {
         scope.requireAdmin(actor);
         String orgType = DirectoryRules.requiredOrgType(actor, request.roleCode());
-        PasswordRules.check(request.password());
         boolean student = "STUDENT".equals(request.roleCode());
         DirectoryUser user = new DirectoryUser();
         user.username = DirectoryRules.username(request.username());
@@ -79,21 +78,47 @@ class DirectoryService {
         user.schoolStatus = student ? "IN_SCHOOL" : null;
         user.orgId = request.orgId();
         user.schoolId = schoolOf(actor, user.orgId, orgType);
-        long roleId = enabledRole(request.roleCode());
+        user.mustChangePassword = true;
+        long id = persist(user, request.roleCode(), request.password());
+        mapper.audit(new Audit(actor.userId(), "USER_CREATED", "USER", id));
+        return id;
+    }
+
+    /** 班级、学校和学号仍以邀请为准。学生填写的姓名同时写入登录账号。 */
+    long createInvitedStudent(RegistrationMapper.Invitation invite, String realName, String password) {
+        String name = DirectoryRules.registrationName(realName);
+        DirectoryUser user = new DirectoryUser();
+        user.username = name;
+        user.realName = name;
+        user.mobile = invite.mobile();
+        user.studentNo = invite.studentNo();
+        user.schoolStatus = "IN_SCHOOL";
+        user.orgId = invite.classId();
+        user.schoolId = invite.schoolId();
+        user.mustChangePassword = false;
+        return persist(user, "STUDENT", password);
+    }
+
+    /** 管理员单条新增、Excel 导入与自助注册共用同一组唯一性、密码和授权写入规则。 */
+    private long persist(DirectoryUser user, String roleCode, String password) {
+        PasswordRules.check(password);
+        long roleId = enabledRole(roleCode);
 
         // 预查用于指出具体重复字段；两个并发请求可能都通过预查，最终由数据库唯一键裁决。
         String duplicate = mapper.duplicateReason(user);
+        if ("用户名已存在".equals(duplicate) && user.username.equals(user.realName)) {
+            duplicate = "姓名已被注册";
+        }
         if (duplicate != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, duplicate);
         }
-        user.passwordHash = encoder.encode(request.password());
+        user.passwordHash = encoder.encode(password);
         try {
             mapper.insert(user);
         } catch (DuplicateKeyException conflict) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "用户名、手机号或本校学号已存在");
         }
         mapper.bind(user.id, roleId, user.orgId);
-        mapper.audit(new Audit(actor.userId(), "USER_CREATED", "USER", user.id));
         return user.id;
     }
 
@@ -128,12 +153,17 @@ class DirectoryService {
     /** 模板通过后才建立批次。整批参数有误时直接拒绝，不给每行重复报同一个错误。 */
     @Transactional
     long openBatch(Access actor, long orgId) {
-        scope.requireAdmin(actor);
-        schoolOf(actor, orgId, DirectoryRules.requiredOrgType(actor, "STUDENT"));
-        enabledRole("STUDENT");
+        studentSchool(actor, orgId);
         Audit batch = new Audit(actor.userId(), "STUDENT_IMPORT", "ORG", orgId);
         mapper.audit(batch);
         return batch.id;
+    }
+
+    long studentSchool(Access actor, Long orgId) {
+        scope.requireAdmin(actor);
+        long school = schoolOf(actor, orgId, DirectoryRules.requiredOrgType(actor, "STUDENT"));
+        enabledRole("STUDENT");
+        return school;
     }
 
     private long enabledRole(String code) {

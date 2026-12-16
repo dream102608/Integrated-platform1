@@ -9,9 +9,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class AuthService {
-    static final String USER_ID = "AUTH_USER_ID";
-    static final String VERSION = "AUTH_VERSION";
-    static final String GRANT_ID = "AUTH_GRANT_ID";
+    // Session 只存这一份不可变快照，切换身份时一次替换，避免并发请求读到混搭的版本和授权。
+    record SessionIdentity(long userId, long version, long grantId) {
+        static final String KEY = SessionIdentity.class.getName();
+    }
 
     private final AuthMapper mapper;
     private final PasswordEncoder encoder;
@@ -23,13 +24,16 @@ class AuthService {
         this.dummyHash = encoder.encode("unused-local-password");
     }
 
+    @Transactional(readOnly = true)
     Login login(String account, String password) {
-        String normalized = account == null ? "" : account.trim();
-        List<AccountRow> found = normalized.isEmpty() || normalized.length() > 64
-                ? List.of() : mapper.findByAccount(normalized);
-        AccountRow accountRow = found.size() == 1 ? found.get(0) : null;
-        boolean matches = encoder.matches(password == null ? "" : password,
-                accountRow == null ? dummyHash : accountRow.getPasswordHash());
+        String normalized = account == null ? "" : account.strip();
+        if (normalized.isEmpty() || normalized.length() > 64 || password == null || password.isEmpty()) {
+            throw badRequest("请输入有效的账号和密码");
+        }
+        PasswordRules.checkInputLength(password);
+        // A3 开户保留 11 位纯数字给手机号。明确选择唯一索引，不把数字账号和手机合并匹配。
+        AccountRow accountRow = mapper.findByAccount(normalized, normalized.matches("[0-9]{11}"));
+        boolean matches = encoder.matches(password, accountRow == null ? dummyHash : accountRow.getPasswordHash());
         if (accountRow == null || !matches) {
             throw unauthorized("账号或密码错误");
         }
@@ -44,8 +48,9 @@ class AuthService {
         return new Login(identity(accountRow, active.id(), grants), accountRow.getAuthVersion(), active.id());
     }
 
+    @Transactional(readOnly = true)
     Access restore(long userId, long authVersion, long grantId) {
-        AccountRow account = mapper.findById(userId);
+        AccountRow account = mapper.sessionUser(userId);
         if (account == null || account.getAuthVersion() != authVersion) {
             throw unauthorized("登录已失效，请重新登录");
         }
@@ -66,10 +71,11 @@ class AuthService {
             throw unauthorized("登录已失效，请重新登录");
         }
         PasswordRules.check(newPassword);
-        if (!encoder.matches(oldPassword == null ? "" : oldPassword, account.getPasswordHash())) {
+        PasswordRules.checkInputLength(oldPassword);
+        if (!encoder.matches(oldPassword, account.getPasswordHash())) {
             throw badRequest("原密码不正确");
         }
-        if (oldPassword.equals(newPassword) || encoder.matches(newPassword, account.getPasswordHash())) {
+        if (oldPassword.equals(newPassword)) {
             throw badRequest("新密码不能与当前密码相同");
         }
         replacePassword(account, encoder.encode(newPassword), false, access.userId(), "PASSWORD_CHANGED");

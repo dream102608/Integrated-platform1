@@ -62,6 +62,7 @@ public abstract class CoreIntegrationTest {
         for (Resource reset : moduleResets) {
             new ResourceDatabasePopulator(reset).execute(jdbc.getDataSource());
         }
+        jdbc.update("DELETE FROM sys_registration_invite");
         jdbc.update("DELETE FROM sys_file");
         jdbc.update("DELETE FROM sys_audit_log");
         jdbc.update("DELETE FROM sys_user_role");

@@ -3,12 +3,15 @@ package edu.platform.core.auth;
 import edu.platform.core.web.ApiResult;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 class AuthController {
@@ -18,12 +21,8 @@ class AuthController {
         this.service = service;
     }
 
-    @PostMapping("/api/auth/login")
+    @PostMapping(value = "/api/auth/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     ApiResult<Identity> login(@RequestBody LoginRequest request, HttpServletRequest http) {
-        if (request == null || blank(request.account()) || request.password() == null || request.password().isEmpty()) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST, "请输入账号和密码");
-        }
         AuthService.Login login = service.login(request.account(), request.password());
         HttpSession previous = http.getSession(false);
         if (previous != null) {
@@ -31,6 +30,12 @@ class AuthController {
         }
         save(http.getSession(true), login);
         return ApiResult.ok(login.identity());
+    }
+
+    /** 用于页面初始化。访客是正常状态，不创建空会话，也不影响受保护的 /me 语义。 */
+    @GetMapping("/api/auth/session")
+    ApiResult<Identity> session(@RequestAttribute(value = Access.ATTRIBUTE, required = false) Access access) {
+        return ApiResult.ok(access == null ? null : access.identity());
     }
 
     @GetMapping("/api/auth/me")
@@ -42,9 +47,8 @@ class AuthController {
     ApiResult<Identity> password(@RequestBody PasswordRequest request,
                                  @RequestAttribute(AuthInterceptor.ACCESS) Access access,
                                  HttpServletRequest http) {
-        if (request == null || request.oldPassword() == null || request.newPassword() == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST, "请输入原密码和新密码");
+        if (request.oldPassword() == null || request.newPassword() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请输入原密码和新密码");
         }
         AuthService.Login changed = service.changePassword(access, request.oldPassword(), request.newPassword());
         http.changeSessionId();
@@ -61,7 +65,7 @@ class AuthController {
         return ApiResult.ok(changed.identity());
     }
 
-    @PostMapping("/api/auth/logout")
+    @PostMapping(value = "/api/auth/logout", consumes = MediaType.APPLICATION_JSON_VALUE)
     ApiResult<Void> logout(HttpServletRequest http) {
         HttpSession session = http.getSession(false);
         if (session != null) {
@@ -71,13 +75,9 @@ class AuthController {
     }
 
     private static void save(HttpSession session, AuthService.Login login) {
-        session.setAttribute(AuthService.USER_ID, login.identity().id());
-        session.setAttribute(AuthService.VERSION, login.authVersion());
-        session.setAttribute(AuthService.GRANT_ID, login.grantId());
-    }
-
-    private static boolean blank(String value) {
-        return value == null || value.isBlank();
+        if (session == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已失效，请重新登录");
+        session.setAttribute(AuthService.SessionIdentity.KEY,
+                new AuthService.SessionIdentity(login.identity().id(), login.authVersion(), login.grantId()));
     }
 
     record LoginRequest(String account, String password) {

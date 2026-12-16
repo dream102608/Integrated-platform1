@@ -4,7 +4,7 @@ import { ElConfigProvider } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { SwitchButton } from '@element-plus/icons-vue'
 import { auth } from './api'
-import { activeGrant, canManageDirectory, canManageUsers, identity, useAction } from './session'
+import { activeGrant, canManageDirectory, canManageUsers, identity, setIdentity, useAction } from './session'
 import PlatformBrand from './components/PlatformBrand.vue'
 
 const route = useRoute()
@@ -14,7 +14,7 @@ const { pending, error, run } = useAction()
 function logout() {
   run(async () => {
     await auth.logout()
-    identity.value = null
+    setIdentity(null)
     await router.replace('/login')
   })
 }
@@ -23,7 +23,7 @@ function logout() {
 <template>
   <el-config-provider :locale="zhCn">
     <main v-if="!route.matched.length" class="center" aria-live="polite">正在加载…</main>
-    <router-view v-else-if="route.name === 'login'" />
+    <router-view v-else-if="route.meta.guest" :key="route.name" />
     <template v-else>
       <header class="topbar">
         <div class="container bar-content">
@@ -53,7 +53,7 @@ function logout() {
       </header>
       <main class="container content">
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <router-view v-if="identity || route.name === 'status'" />
+        <router-view v-if="identity || route.name === 'status'" :key="identity?.activeGrantId" />
       </main>
     </template>
   </el-config-provider>

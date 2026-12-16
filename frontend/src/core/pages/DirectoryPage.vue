@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { ElDialog, ElPagination } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/pagination/style/css'
-import { Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Key, Plus, Search, Upload } from '@element-plus/icons-vue'
 import PersonDialog from '../components/PersonDialog.vue'
 import UserFiles from '../components/UserFiles.vue'
 import { users } from '../api'
@@ -55,6 +55,7 @@ function openFiles(person) {
         <p class="muted">{{ activeGrant.orgName }} · {{ activeGrant.roleName }}</p>
       </div>
       <div v-if="canManageDirectory" class="tools">
+        <el-button :icon="Key" :disabled="pending" @click="dialog = { mode: 'invite' }">邀请注册</el-button>
         <el-button :icon="Upload" :disabled="pending" @click="dialog = { mode: 'import' }">导入学生</el-button>
         <el-button type="primary" :icon="Plus" :disabled="pending"
           @click="dialog = { mode: 'create' }">新增人员</el-button>
@@ -114,7 +115,7 @@ function openFiles(person) {
     </div>
   </section>
 
-  <!-- 每次打开都重新创建表单，避免复用上次的初始密码、文件或人员信息。 -->
+  <!-- 关闭时销毁表单，避免再次打开时显示上次的邀请码、初始密码、文件或人员信息。 -->
   <PersonDialog v-if="dialog && canManageDirectory" v-bind="dialog" @saved="load()" @closed="dialog = null" />
   <el-dialog v-if="canManageDirectory" v-model="filesVisible" title="人员附件" width="min(720px, 92vw)"
     destroy-on-close align-center @closed="fileOwner = null">
@@ -132,4 +133,8 @@ function openFiles(person) {
 .search { max-width: 440px; margin-top: 22px; }
 .owner { font-weight: 600; margin-bottom: 16px; }
 td p { font-size: 13px; }
+@media (max-width: 480px) {
+  .heading .tools { width: 100%; gap: 6px; }
+  .heading .tools .el-button { flex: 1; padding-inline: 6px; }
+}
 </style>

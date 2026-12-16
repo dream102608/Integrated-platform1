@@ -12,7 +12,13 @@
 
 ## 启动
 
-1. 准备 MySQL 8，并创建数据库 `teaching`。可在根目录按 `.env.example` 设置 `.env` 中的数据库密码后执行 `docker compose up -d mysql`，空数据目录首次启动依次执行 V001–V005。已有数据库不会自动升级，按下节补齐缺失脚本。
+Windows 本机演示可双击 `start.bat`。脚本依赖本机 `D:\DevEnv` 工具链、已有的本地 MySQL 数据目录或运行中的 `127.0.0.1:33769` 实例（仅限隔离演示环境，root 空密码）。其他电脑请使用下方手动启动步骤。不要把临时目录作为正式数据存储。
+
+脚本先检查 `8088` 和 `5173` 是否空闲，再检查 `teaching` 库并按顺序补齐 V001–V006；演示种子只向空库写入。迁移失败时停止，请先备份并检查表结构。前端代理健康检查成功后打开 `http://127.0.0.1:5173/login`。升级时先关闭原来的前后端窗口，再运行脚本，避免新页面调用旧后端。
+
+### 手动启动
+
+1. 准备 MySQL 8，并创建数据库 `teaching`。可在根目录按 `.env.example` 设置 `.env` 中的数据库密码后执行 `docker compose up -d mysql`，空数据目录首次启动依次执行 V001–V006。已有数据库不会自动升级，按下节补齐缺失脚本。
 2. 需要演示账号时，再手工执行一次 `backend/src/main/resources/db/core/dev-seed.sql`。五个账号都是虚构数据，初始密码为 `ChangeMe1`，首次登录必须修改。不要在正式环境使用这组数据。
 3. 按 `.env.example` 设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`。后端直接读取这些环境变量，不会自动加载 `.env`。
 4. 在 `backend` 执行 `mvn spring-boot:run`。
@@ -29,10 +35,21 @@
 3. `backend/src/main/resources/db/modules/practice/V003__practice.sql`：公益实践。
 4. `backend/src/main/resources/db/modules/course/V004__course.sql`：在线课程。
 5. `backend/src/main/resources/db/modules/course/V005__withdrawal.sql`：成绩撤回与有效时长唯一约束，在线课程必须执行。
+6. `backend/src/main/resources/db/core/V006__registration.sql`：学生邀请注册，已有 V005 的库只需新增这张表，不必重导演示账号。
 
 两个方向默认启用。停用某一方向时，在后端设置 `MODULES_PRACTICE_ENABLED=false` 或 `MODULES_COURSE_ENABLED=false`，在 `frontend/.env.local` 中设置相应的 `VITE_MODULE_PRACTICE_ENABLED=false` 或 `VITE_MODULE_COURSE_ENABLED=false`，重启后端、重新启动或构建前端。停用不删表。
 
+### 学生注册与登录
+
+1. 平台、学校或学院管理员登录并完成首次改密，在「人员管理 → 邀请注册」选择管辖班级，核对学生姓名、学号及可选手机号，生成邀请码。邀请码只展示一次，请私下交给本人。24 小时内可使用一次，重发即替换原码。
+2. 学生在登录页选择「学生注册」或打开 `/register`，填写邀请码、学号、姓名和自设密码。姓名不能为空，最长 50 个字符。管理员与学生若在一台电脑演示，请使用不同浏览器配置文件或先退出管理员账号。
+3. 注册后返回登录页，使用姓名或管理员登记的手机号加密码登录。原有演示账号仍使用用户名登录。注册只授予对应班级学生身份；教师和管理员仍由有权限的上级开户。已由管理员新增或导入的学生不重复注册，使用分配的初始密码登录并改密。
+
+同源标签页共享 Session。登录、退出、改密和授权切换后，支持 BroadcastChannel 的浏览器会通知其他标签重新向后端确认身份，不传送账号资料或密码。接口规则与异常情形见 `docs/API_CONTRACT.md` A7。
+
 ### 演示两条主流程
+
+工作台根据当前授权展示业务入口和待办数。管理员可查看待审批、待开放和待评阅的事项，教师查看待审成果与待评答卷，学生查看待签到、待提交、待学习或重考的任务以及两类有效时长、证明数。点击对应入口进入业务页面，切回工作台或点击刷新后重新计算。统计口径见 `docs/API_CONTRACT.md` A6。
 
 - 用 `class.teacher` 新建项目，活动时间包含当前时间，保存并提交审批。`school.admin` 审核通过。`student.one` 报名、签到、提交成果。教师审核通过后归档，学生刷新查看时长并打印证明。
 - 教师建课，填写可直接播放的 HTTP(S) 视频 URL、实际时长和总分 100 分的试卷，提交审批。校管审核后点击“开放给本校学生”。学生选课、完成必修课时后交卷；教师评阅并发布，学生刷新查看成绩、重考或打印证明。每次换角色请退出重登或使用不同的浏览器配置文件，普通标签页共用会话。
@@ -48,3 +65,5 @@ mvn -f backend/pom.xml test
 集成测试会连接 `TEST_DB_HOST`、`TEST_DB_PORT`、`TEST_DB_USER`、`TEST_DB_PASSWORD` 指定的 MySQL 8 管理员账号。未设置时使用 `127.0.0.1:33769` 的 `root` 和空密码。测试只创建并删除 `teaching_auth_test`，不要把这组变量指向正式库。覆盖错误密码、停用账号、无效授权、首次改密、旧会话失效、越权访问、重复启停、密码重置和授权切换，并核对密码哈希、账号状态和审计记录。
 
 前端在 `frontend` 运行 `npm run build`。后端还覆盖实践报名、成果审核、课程计时与重考、时长唯一性和单独关闭各模块。接口和表关系见 `docs/API_CONTRACT.md`、`docs/BUSINESS_API.md`。分工和完整需求见 `docs/TEAM_SPLIT.md`、`docs/需求说明书-团队版.md`。
+
+开发缓存保存于 `frontend/.vite-cache/<mode>`，生产构建写入 `frontend/build`。两者不能共用目录，否则打包后开发页面可能出现 `504 Outdated Optimize Dep`。切换到新配置后，如仍在使用旧开发服务，请重启该服务并刷新浏览器。
