@@ -11,8 +11,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.Resource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -32,6 +35,7 @@ public abstract class CoreIntegrationTest {
 
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
+    @Value("classpath*:db/modules/*/reset.sql") private Resource[] moduleResets;
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) throws SQLException {
@@ -54,6 +58,10 @@ public abstract class CoreIntegrationTest {
 
     @BeforeEach
     protected void reseed() {
+        // 各方向测试资源自行声明外键清理顺序；移除方向目录后公共测试无需引用其表。
+        for (Resource reset : moduleResets) {
+            new ResourceDatabasePopulator(reset).execute(jdbc.getDataSource());
+        }
         jdbc.update("DELETE FROM sys_file");
         jdbc.update("DELETE FROM sys_audit_log");
         jdbc.update("DELETE FROM sys_user_role");

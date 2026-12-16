@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
 @RestControllerAdvice
@@ -43,6 +44,16 @@ class ApiErrors {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     ResponseEntity<ApiResult<Void>> invalidInput() {
         return failure(400, "请求参数格式错误");
+    }
+
+    @ExceptionHandler(NoHandlerFoundException.class)
+    ResponseEntity<ApiResult<Void>> missing(NoHandlerFoundException error) {
+        // 关闭业务模块后没有控制器注册，仍通过统一响应告知调用方，不能返回框架错误页。
+        String path = error.getRequestURL();
+        if (path.startsWith("/api/practice/") || path.startsWith("/api/course/")) {
+            return failure(404, "业务模块未启用或接口不存在");
+        }
+        return failure(404, "接口不存在");
     }
 
     @ExceptionHandler(Exception.class)

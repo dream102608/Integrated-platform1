@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { canManageDirectory, canManageUsers, identity, restoreSession } from './session'
 import { moduleRoutes } from './modules'
+import { getDashboard } from './api'
 import LoginPage from './pages/LoginPage.vue'
 import StatusPage from './pages/StatusPage.vue'
 import ProfilePage from './pages/ProfilePage.vue'
@@ -30,6 +31,23 @@ router.beforeEach(async to => {
   if (!identity.value) return to.name === 'login' || '/login'
   if (identity.value.mustChangePassword) return to.name === 'password' || '/password'
   if (to.name === 'login') return '/dashboard'
+  // 书签直达也要核对后端实际注册的入口，避免只关后端时仍展示可操作的页面。
+  if (to.meta.moduleId) {
+    try {
+      const dashboard = await getDashboard()
+      if (!dashboard.modules.includes(to.meta.moduleId)) {
+        ElMessage.warning('该模块未启用或当前身份无权访问')
+        return '/dashboard'
+      }
+    } catch (error) {
+      ElMessage.error(error.message)
+      if (error.status === 401) {
+        identity.value = null
+        return '/login'
+      }
+      return '/dashboard'
+    }
+  }
   // 名录按当前授权限域，五类身份均可查；组织维护和账号安全有不同的准入条件。
   if (to.name === 'orgs' && !canManageDirectory.value) {
     ElMessage.warning('当前身份无权维护组织')

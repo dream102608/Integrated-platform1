@@ -21,8 +21,18 @@ const actionNames = {
   ORG_CREATED: '新增组织', ORG_UPDATED: '编辑组织',
   USER_CREATED: '新增人员', USER_UPDATED: '编辑人员',
   STUDENT_IMPORT: '导入学生', FILE_UPLOADED: '上传附件',
+  PRACTICE_SAVED: '保存实践项目', PRACTICE_SUBMITTED: '提交项目审批', PRACTICE_REJECTED: '驳回项目',
+  PRACTICE_PUBLISHED: '发布实践项目', PRACTICE_ARCHIVED: '归档实践项目', PRACTICE_SIGNED: '报名实践',
+  PRACTICE_CHECKED: '实践签到', RESULT_SUBMITTED: '提交成果', RESULT_REJECTED: '驳回成果',
+  RESULT_PASSED: '通过成果并发放时长', COURSE_SAVED: '保存课程', COURSE_SUBMITTED: '提交课程审批',
+  COURSE_PUBLISHED: '通过课程审批', COURSE_REJECTED: '驳回课程', COURSE_OPENED: '开放课程',
+  COURSE_ENROLLED: '选课', EXAM_SUBMITTED: '提交答卷', SCORE_PUBLISHED: '发布成绩', COURSE_AWARDED: '发放课程时长',
+  SCORE_WITHDRAWN: '撤回成绩', COURSE_REVOKED: '撤回课程时长和证书',
 }
-const targetNames = { USER: '用户', ORG: '组织', FILE: '附件', STUDENT_IMPORT: '导入批次' }
+const targetNames = {
+  USER: '用户', ORG: '组织', FILE: '附件', STUDENT_IMPORT: '导入批次', PROJECT: '项目',
+  PARTICIPANT: '参与记录', COURSE: '课程', ENROLLMENT: '选课记录', ATTEMPT: '答卷',
+}
 
 // 两端同时启用才显示入口。公共页面不直接引用任何业务模块组件或接口。
 const entries = computed(() => moduleRoutes.filter(route =>

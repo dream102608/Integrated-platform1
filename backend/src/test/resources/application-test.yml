@@ -4,6 +4,8 @@ spring:
   sql:
     init:
       mode: always
+      encoding: UTF-8
       schema-locations:
         - classpath:db/core/V001__identity.sql
         - classpath:db/core/V002__management.sql
+        - optional:classpath*:db/modules/*/V*.sql

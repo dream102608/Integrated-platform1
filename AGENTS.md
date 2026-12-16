@@ -8,24 +8,29 @@
 
 ## 当前代码
 
-公共平台按 `backend/src/main/java/edu/platform/core/` 与 `frontend/src/core/` 放置。后续公益实践使用 `modules/practice`，在线课程使用 `modules/course`。两个业务模块只能依赖公共用户、组织和文件标识，不能互相引用表或服务。教学资源仍是可选扩展，未开工。
+公共平台按 `backend/src/main/java/edu/platform/core/` 与 `frontend/src/core/` 放置。公益实践使用 `modules/practice`，在线课程使用 `modules/course`。两个业务模块通过公共层复用身份、组织范围和审计，不能互相引用表或服务。教学资源仍是可选扩展，未开工。
 
-已实现的是健康检查和账号生命周期：
+公共平台已实现 A0–A5，两个方向已接入工作台：
 
 - `GET /api/system/health` 执行 `SELECT 1`。数据库不可用时返回 503，`database` 为 `DOWN`。
 - 登录、本人信息、改密、切换授权、退出，以及平台超级管理员对其他账号的分页、启停和重置。
 - 身份使用 HttpOnly Session，不使用 JWT。密码只存 BCrypt。改密、重置、启停会递增 `auth_version`，旧会话下次访问失效。
 - 仅 `ACTIVE` 且拥有有效授权的账号可登录。平台管理员授权只在平台根组织有效。首次登录或重置后，只能查询本人、改密和退出。不能启停或重置自己。
-- 前端隐藏菜单不是权限控制。账号管理接口由后端拒绝非平台管理员。
+- 前端隐藏菜单不是权限控制。启停和密码重置仅平台管理员可做。组织维护、人员名录、用户新增及学生导入按当前授权限域；资料附件限本人和范围内管理员。
+- 公益实践：班级项目草稿、提交与审批、报名、签到与教师补录、文字成果、驳回重交、审核发放和归档。在线课程：章节课时、固定试卷、审批与本校开放、选课、播放计时与断点、考试、人工评分、发布和撤回重考。两方向均有时长明细导出与打印证明。
 - 统一响应为 `code/message/data`。未知接口返回明确业务错误，不返回服务器内部细节。
 
-表结构在 `backend/src/main/resources/db/core/V001__identity.sql`，接口细节在 `docs/API_CONTRACT.md`。`dev-seed.sql` 只含虚构演示账号，不随应用启动执行，初始密码是 `ChangeMe1`。
+表结构在 `backend/src/main/resources/db/`。公共库执行 V001、V002，公益实践执行 V003，在线课程按顺序执行 V004、V005。升级步骤与独立开关见 `README.md`，接口见 `docs/API_CONTRACT.md` 和 `docs/BUSINESS_API.md`。`dev-seed.sql` 只含虚构演示账号，不随应用启动执行，初始密码是 `ChangeMe1`。
 
-尚未实现：组织维护、用户新增和 Excel 导入、文件服务、角色工作台、操作日志查询页面、公益实践、在线课程。这些页面和接口不要用固定数据表示已完成。
+尚未实现：完整日志检索、实践跨校多范围、成果附件、第三方实践导入、公共题库与题目导入、课程资料上传、站内消息。视频使用可直接播放的外部 URL；证明使用浏览器打印/另存 PDF，未做服务端签章或验真。不要用固定数据表示已完成。
 
 本地默认 Java 可能是 8，后端必须使用 JDK 17。后端测试会连接 `TEST_DB_HOST`、`TEST_DB_PORT`、`TEST_DB_USER`、`TEST_DB_PASSWORD`；未设置时为 `127.0.0.1:33769` 的 `root` 空密码，并且只创建和删除 `teaching_auth_test`。
 
 ## 变更记录
+
+### 2026-12-16 接入公益实践与在线课程主流程
+
+为验证学生从参与到取得时长与证明的实际流程，新增后端 `modules/practice`、`modules/course`，对应前端 `frontend/src/modules/`、各自 SQL、测试和 `docs/BUSINESS_API.md`。公共 `core/modules`、前端公共组件和工作台复用授权、审计、表单及打印；更新 Compose 初始化、README 升级步骤和上文已过时的功能边界。修正视频自然播完少计一秒的问题和 Windows 下测试库角色名编码。JDK 17 `mvn -o -B -ntp -f backend/pom.xml package` 连接独立 MySQL 8，34 项通过，含分别关闭两模块、驳回重交、重复发放和撤回重考；`frontend` 的 `npm run build` 通过。Edge 使用三个独立测试会话走通教师建项/建课、校管审批开放、学生参加和真实播放五秒测试视频、交卷出分、档案、CSV 下载及撤回；校验证明打印内容，未实际保存 PDF。未完成项见正文，未升级正式数据库。
 
 ### 2026-12-16 建立交接文件并记录公共平台第一轮
 

@@ -1,5 +1,6 @@
 package edu.platform.core.org;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.platform.core.auth.CoreIntegrationTest;
+import edu.platform.core.modules.ModuleEntry;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -15,6 +18,7 @@ import org.springframework.mock.web.MockHttpSession;
 
 class OrgAndDashboardTest extends CoreIntegrationTest {
     @Autowired ObjectMapper json;
+    @Autowired(required=false) List<ModuleEntry> modules = List.of();
 
     @Test
     void createsAllLevelsAndPreservesClassReferencesOnMove() throws Exception {
@@ -77,7 +81,8 @@ class OrgAndDashboardTest extends CoreIntegrationTest {
         mvc.perform(get("/api/dashboard").session(student))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.userCount").value(1))
                 .andExpect(jsonPath("$.data.pendingPasswordCount").value(nullValue()))
-                .andExpect(jsonPath("$.data.modules", hasSize(0)));
+                .andExpect(jsonPath("$.data.modules", contains(modules.stream()
+                        .map(ModuleEntry::id).sorted().toArray(String[]::new))));
         Long grant = jdbc.queryForObject("SELECT id FROM sys_user_role WHERE role_id=4 AND user_id=?",
                 Long.class, id("student.one"));
         mvc.perform(put("/api/auth/grant").session(student).contentType(MediaType.APPLICATION_JSON)
