@@ -4,7 +4,7 @@ import { ElConfigProvider } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { SwitchButton } from '@element-plus/icons-vue'
 import { auth } from './api'
-import { activeGrant, canManageUsers, identity, useAction } from './session'
+import { activeGrant, canManageDirectory, canManageUsers, identity, useAction } from './session'
 import PlatformBrand from './components/PlatformBrand.vue'
 
 const route = useRoute()
@@ -22,23 +22,29 @@ function logout() {
 
 <template>
   <el-config-provider :locale="zhCn">
-    <main v-if="!route.name" class="center" aria-live="polite">正在加载…</main>
+    <main v-if="!route.matched.length" class="center" aria-live="polite">正在加载…</main>
     <router-view v-else-if="route.name === 'login'" />
     <template v-else>
       <header class="topbar">
         <div class="container bar-content">
           <platform-brand />
-          <p v-if="identity && activeGrant && !identity.mustChangePassword" class="who">
-            {{ identity.realName }} · {{ activeGrant.roleName }}
-          </p>
           <nav v-if="identity" aria-label="主导航">
             <template v-if="!identity.mustChangePassword">
+              <router-link to="/dashboard">工作台</router-link>
+              <router-link v-if="canManageDirectory" to="/orgs">组织架构</router-link>
+              <router-link v-if="activeGrant?.roleCode !== 'STUDENT'" to="/directory">
+                {{ canManageDirectory ? '人员管理' : '班级名录' }}
+              </router-link>
+              <router-link v-if="canManageUsers" to="/users">账号安全</router-link>
               <router-link to="/profile">我的身份</router-link>
-              <router-link v-if="canManageUsers" to="/users">账号管理</router-link>
             </template>
             <router-link v-else to="/password">修改密码</router-link>
             <router-link to="/status">系统状态</router-link>
           </nav>
+          <p v-if="identity && activeGrant && !identity.mustChangePassword" class="who">
+            <strong :title="identity.realName">{{ identity.realName }}</strong>
+            {{ activeGrant.roleName }}
+          </p>
           <el-button v-if="identity" text :loading="pending" :icon="SwitchButton" @click="logout">
             退出登录
           </el-button>
@@ -62,12 +68,19 @@ function logout() {
   flex-wrap: wrap;
   padding: 8px 0;
 }
-.who { margin: 0; color: var(--subtle); font-size: 14px; }
-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
-nav a, .bar-content > a { padding: 8px 12px; border-radius: 999px; }
+.who { margin-left: auto; text-align: right; color: var(--subtle); font-size: 13px; }
+.who strong { display: block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 15px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+nav a, .bar-content > a { padding: 8px 11px; border-radius: 999px; }
+nav a:hover { background: #f3f8f7; text-decoration: none; }
 nav a.router-link-active { background: #e6f4f1; font-weight: 700; }
 .bar-content > a { margin-left: auto; }
-@media (max-width: 640px) {
-  nav { order: 3; width: 100%; margin-left: 0; }
+@media (max-width: 1060px) {
+  .bar-content { gap: 6px 12px; justify-content: space-between; }
+  nav { order: 3; width: 100%; }
+}
+@media (max-width: 600px) {
+  .who { display: none; }
+  nav a { padding: 6px 9px; font-size: 14px; }
 }
 </style>

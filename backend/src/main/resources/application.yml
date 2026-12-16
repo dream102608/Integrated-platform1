@@ -10,6 +10,13 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  web:
+    resources:
+      add-mappings: false
 server:
   servlet:
     session:
@@ -24,3 +31,10 @@ server:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+platform:
+  file-root: ${PLATFORM_FILE_ROOT:${user.home}/.teaching-platform/files}
+modules:
+  practice:
+    enabled: ${MODULES_PRACTICE_ENABLED:true}
+  course:
+    enabled: ${MODULES_COURSE_ENABLED:true}

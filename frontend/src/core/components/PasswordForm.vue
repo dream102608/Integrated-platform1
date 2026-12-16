@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import { passwordError } from '../session'
 
 const props = defineProps({
   reset: Boolean,
@@ -16,10 +17,8 @@ const validation = ref('')
 function validate() {
   const password = newPassword.value
   if (!props.reset && oldPassword.value === '') return '请输入当前密码'
-  if (!password.trim()) return '新密码不能全为空白'
-  const length = [...password].length
-  if (length < 8 || length > 64) return '新密码长度须为 8–64 个字符'
-  if (new TextEncoder().encode(password).length > 72) return '新密码超过 72 字节，请缩短密码'
+  const message = passwordError(password, '新密码')
+  if (message) return message
   if (password === oldPassword.value) return '新密码不能与当前密码相同'
   if (password !== confirmation.value) return '两次输入的新密码不一致'
   return ''

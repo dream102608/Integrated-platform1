@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { canManageUsers, identity, restoreSession } from './session'
+import { canManageDirectory, canManageUsers, identity, restoreSession } from './session'
+import { moduleRoutes } from './modules'
 import LoginPage from './pages/LoginPage.vue'
 import StatusPage from './pages/StatusPage.vue'
 import ProfilePage from './pages/ProfilePage.vue'
@@ -13,9 +14,14 @@ const router = createRouter({
     { path: '/status', name: 'status', component: StatusPage, meta: { title: '系统状态' } },
     { path: '/profile', name: 'profile', component: ProfilePage, meta: { title: '我的身份' } },
     { path: '/password', name: 'password', component: PasswordPage, meta: { title: '修改密码' } },
-    { path: '/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: '账号管理' } },
-    { path: '/:pathMatch(.*)*', redirect: '/profile' },
+    { path: '/dashboard', name: 'dashboard', component: () => import('./pages/DashboardPage.vue'), meta: { title: '工作台' } },
+    { path: '/orgs', name: 'orgs', component: () => import('./pages/OrgsPage.vue'), meta: { title: '组织架构' } },
+    { path: '/directory', name: 'directory', component: () => import('./pages/DirectoryPage.vue'), meta: { title: '人员名录' } },
+    { path: '/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: '账号安全' } },
+    ...moduleRoutes,
+    { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
   ],
+  scrollBehavior: () => ({ top: 0 }),
 })
 
 router.beforeEach(async to => {
@@ -23,10 +29,15 @@ router.beforeEach(async to => {
   if (to.name === 'status') return
   if (!identity.value) return to.name === 'login' || '/login'
   if (identity.value.mustChangePassword) return to.name === 'password' || '/password'
-  if (to.name === 'login') return '/profile'
+  if (to.name === 'login') return '/dashboard'
+  // 名录按当前授权限域，五类身份均可查；组织维护和账号安全有不同的准入条件。
+  if (to.name === 'orgs' && !canManageDirectory.value) {
+    ElMessage.warning('当前身份无权维护组织')
+    return '/dashboard'
+  }
   if (to.name === 'users' && !canManageUsers.value) {
     ElMessage.warning('当前身份无权管理账号')
-    return '/profile'
+    return '/dashboard'
   }
 })
 

@@ -1,0 +1,9 @@
+platform:
+  file-root: ${java.io.tmpdir}/teaching-auth-test-${random.uuid}
+spring:
+  sql:
+    init:
+      mode: always
+      schema-locations:
+        - classpath:db/core/V001__identity.sql
+        - classpath:db/core/V002__management.sql

@@ -1,15 +1,20 @@
 <script setup>
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { Key } from '@element-plus/icons-vue'
 import { auth } from '../api'
 import { activeGrant, identity, useAction } from '../session'
+import UserFiles from '../components/UserFiles.vue'
 
+const router = useRouter()
 const { pending, error, run } = useAction()
 
 function switchGrant(id) {
   run(async () => {
     identity.value = await auth.grant(id)
     ElMessage.success(activeGrant.value ? `已切换至${activeGrant.value.roleName}` : '已切换当前身份')
+    // 从新的授权重新进入工作台，不能复用切换前的范围统计和模块入口。
+    await router.replace('/dashboard')
   })
 }
 </script>
@@ -39,6 +44,9 @@ function switchGrant(id) {
       <el-button v-else :disabled="pending" @click="switchGrant(grant.id)">切换身份</el-button>
     </div>
   </section>
+  <section class="narrow panel attachments">
+    <UserFiles :user-id="identity.id" />
+  </section>
 </template>
 
 <style scoped>
@@ -64,4 +72,6 @@ function switchGrant(id) {
   font-size: 22px;
 }
 .row { justify-content: space-between; }
+.row > div, .account > div { min-width: 0; overflow-wrap: anywhere; }
+.attachments { margin-top: 20px; }
 </style>

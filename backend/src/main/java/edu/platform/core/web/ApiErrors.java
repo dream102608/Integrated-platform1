@@ -3,12 +3,14 @@ package edu.platform.core.web;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
@@ -19,6 +21,17 @@ class ApiErrors {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiResult<Void>> business(ResponseStatusException error) {
         return failure(error.getStatusCode().value(), error.getReason());
+    }
+
+    // 并发提交时唯一约束是最终裁决，重复数据并不意味着数据库宕机。
+    @ExceptionHandler(DuplicateKeyException.class)
+    ResponseEntity<ApiResult<Void>> duplicate() {
+        return failure(409, "记录已存在，请检查重复数据");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiResult<Void>> tooLarge() {
+        return failure(413, "上传文件不能超过 10 MB");
     }
 
     @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class})

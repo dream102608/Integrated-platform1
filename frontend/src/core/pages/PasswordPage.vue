@@ -12,7 +12,7 @@ function changePassword({ oldPassword, newPassword }) {
   run(async () => {
     identity.value = await auth.password(oldPassword, newPassword)
     ElMessage.success('密码已修改')
-    await router.replace('/profile')
+    await router.replace('/dashboard')
   })
 }
 </script>
