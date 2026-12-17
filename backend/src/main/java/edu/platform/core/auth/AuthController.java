@@ -74,6 +74,24 @@ class AuthController {
         return ApiResult.ok(null);
     }
 
+    /** 验证码入口仅对已存在手机号生效，不自动注册。 */
+    @PostMapping(value = "/api/auth/sms-code", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ApiResult<Void> smsCode(@RequestBody SmsCodeRequest request) {
+        service.sendSmsCode(request.mobile());
+        return ApiResult.ok(null);
+    }
+
+    @PostMapping(value = "/api/auth/sms-login", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ApiResult<Identity> smsLogin(@RequestBody SmsLoginRequest request, HttpServletRequest http) {
+        AuthService.Login login = service.smsLogin(request.mobile(), request.code());
+        HttpSession previous = http.getSession(false);
+        if (previous != null) {
+            previous.invalidate();
+        }
+        save(http.getSession(true), login);
+        return ApiResult.ok(login.identity());
+    }
+
     private static void save(HttpSession session, AuthService.Login login) {
         if (session == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已失效，请重新登录");
         session.setAttribute(AuthService.SessionIdentity.KEY,
@@ -87,5 +105,11 @@ class AuthController {
     }
 
     record GrantRequest(Long grantId) {
+    }
+
+    record SmsCodeRequest(String mobile) {
+    }
+
+    record SmsLoginRequest(String mobile, String code) {
     }
 }

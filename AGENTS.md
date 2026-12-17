@@ -13,7 +13,7 @@
 公共平台已实现 A0–A7，两个方向已接入工作台：
 
 - `GET /api/system/health` 执行 `SELECT 1`。数据库不可用时返回 503，`database` 为 `DOWN`。
-- 登录、本人信息、改密、切换授权、退出，以及平台超级管理员对其他账号的分页、启停和重置。
+- 登录支持用户名/手机号+密码，以及手机号+验证码（实训固定测试码 `123456`，仅对已登记手机号有效，不自动注册）；本人信息、改密、切换授权、退出，以及平台超级管理员对其他账号的分页、启停和重置。
 - 身份使用 HttpOnly Session，不使用 JWT。密码只存 BCrypt。改密、重置、启停会递增 `auth_version`，旧会话下次访问失效。
 - 仅 `ACTIVE` 且拥有有效授权的账号可登录。平台管理员授权只在平台根组织有效。使用管理员初始密码或重置密码时，只能查询本人、改密和退出。不能启停或重置自己。
 - 学生邀请注册：管理员在「人员管理」按班级和校内学号发码，学生在 `/register` 填写姓名和密码。姓名不能为空、最长 50 个字符，并作为登录账号。注册后必须重新登录，不再强制改密。邀请码有效 24 小时、只用一次、只存摘要。前端首次加载用 `/api/auth/session` 探测，已登录时用 `/api/auth/me` 重查，身份变化通知同源其他标签重新加载。
@@ -29,6 +29,18 @@
 本地默认 Java 可能是 8，后端必须使用 JDK 17。后端测试会连接 `TEST_DB_HOST`、`TEST_DB_PORT`、`TEST_DB_USER`、`TEST_DB_PASSWORD`；未设置时为 `127.0.0.1:33769` 的 `root` 空密码，并且只创建和删除 `teaching_auth_test`。
 
 ## 变更记录
+
+### 2026-12-17 同步新代码压缩包并保留乱码修复
+
+将 `Integrated-platform1-main.zip` 的新增改动合入当前仓库，同时保留此前已提交的启动纠偏与 `utf8mb4` 字符集修复：保留 `core/system/StoredTextRepair`、`StoredTextRepairTest`、各 SQL 脚本与 `application.yml` 中的 `SET NAMES utf8mb4` / `utf8mb4_0900_ai_ci`；合入手机号验证码登录（`AuthController`、`AuthInterceptor`、`AuthService`、`AuthFlowTest`、`docs/API_CONTRACT.md`、`frontend/src/core/api.js`、`LoginPage.vue`、`README.md`、`AGENTS.md` 正文登录说明）与新增文档 `一体化教学平台_需求分析+ER图+接口命名.docx`；按确认将 `application.yml` 默认数据源更新为 `127.0.0.1:3306/teaching`（`root`/`123456`，保留 `DB_*` 环境变量覆盖与 `SET NAMES utf8mb4`），并同步更新其余文件换行符及本地构建/IDE 缓存目录。验证：JDK 17 下在 `frontend` 执行 `npm run build` 通过；连接本机临时 `127.0.0.1:33769` MySQL 8 测试实例执行 `mvn -o -B -ntp -f backend/pom.xml test`，44 项测试全部通过（含验证码登录 2 项与 `StoredTextRepairTest` 1 项）。未在浏览器做端到端交互回归，未连接 3306 业务库运行应用。
+
+### 2026-12-17 本机数据源切换与数据库修复
+
+本机没有原开发机的 `D:\DevEnv` 工具链，`start.bat` 不可用；本机 MySQL 8.4 服务运行在 3306（root 密码 123456）。将 `application.yml` 数据源默认值从 `127.0.0.1:3307/teaching`（teaching/空密码）改为 `127.0.0.1:3306/teaching`（root/123456），仍保留 `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` 环境变量覆盖，不写死明文（默认值仅本机演示）。原因：此前手工改过的配置用不存在的 `teaching` 用户连 3306，Access denied，健康检查 `database DOWN`。已在本机 3306 创建 `teaching` 库并执行 V001–V006 与演示数据。验证：临时以 8088 启动后端，`GET /api/system/health` 返回 `database UP`，随后停掉验证实例。注意：集成测试仍默认连接 33769 隔离实例（root 空密码），该实例不随系统启动，如未运行需先启动或设置 `TEST_DB_*`。
+
+### 2026-12-17 手机号验证码登录入口（FR-01 收尾）
+
+按需求说明书 FR-01 补齐验证码入口：登录页增加「密码登录/验证码登录」切换，`POST /api/auth/sms-code` 仅对已登记手机号生效（未登记返回 400，任何路径不创建账号），`POST /api/auth/sms-login` 用实训固定测试码 `123456`（后端控制台模拟发送，需求 2.2 允许）登录，与密码登录共用停用、无授权拒绝和首次改密规则，不绕过强制改密。用户名/手机号+密码登录、首次强制改密、用户改密、管理员重置、启停不删业务数据此前已实现，本轮未改动，仅验证一致性。涉及 `AuthService`、`AuthController`、`AuthInterceptor`、`AuthFlowTest`、`LoginPage.vue`、`api.js`、`docs/API_CONTRACT.md` A7、`README.md` 及正文登录描述。验证：本机无 JDK 17，用 JDK 25（编译 target 17）`mvn -B -ntp -f backend/pom.xml package` 连接独立 MySQL 8.4 共 43 项通过，新增 2 项（未登记手机号被拒且账号数不变、验证码/停用/无授权/首次改密规则）；`npm run build` 通过。未加发送频率限制、图形验证码或真实短信网关；未在浏览器做端到端验证。
 
 ### 2026-12-16 启动时纠正导入乱码
 

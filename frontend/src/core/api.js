@@ -37,6 +37,8 @@ export const auth = {
   login: (account, password) => http.post('/auth/login', { account, password }),
   register: ({ inviteCode, studentNo, realName, password }) =>
     http.post('/auth/register', { inviteCode, studentNo, realName, password }),
+  smsCode: (mobile) => http.post('/auth/sms-code', { mobile }),
+  smsLogin: (mobile, code) => http.post('/auth/sms-login', { mobile, code }),
   me: () => http.get('/auth/me'),
   password: (oldPassword, newPassword) => http.put('/auth/password', { oldPassword, newPassword }),
   grant: (grantId) => http.put('/auth/grant', { grantId }),
