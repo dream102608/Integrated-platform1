@@ -24,7 +24,8 @@ class AuthInterceptor implements HandlerInterceptor {
         // 使用 Spring 已匹配的路由，路径前缀或部署 context-path 不参与白名单判断。
         String route = request.getMethod() + " " + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         response.setHeader("Cache-Control", "no-store");
-        if ("GET /api/system/health".equals(route) || "POST /api/auth/login".equals(route)) {
+        if ("GET /api/system/health".equals(route) || "POST /api/auth/login".equals(route)
+                || "POST /api/auth/sms-code".equals(route) || "POST /api/auth/sms-login".equals(route)) {
             return true;
         }
         boolean probe = "GET /api/auth/session".equals(route);

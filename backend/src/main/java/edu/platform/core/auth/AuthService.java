@@ -1,6 +1,8 @@
 package edu.platform.core.auth;
 
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -9,6 +11,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class AuthService {
+    // 实训阶段验证码使用固定测试码（需求 2.2 允许），发送时同步输出到后端控制台模拟短信网关。
+    static final String SMS_TEST_CODE = "123456";
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
     // Session 只存这一份不可变快照，切换身份时一次替换，避免并发请求读到混搭的版本和授权。
     record SessionIdentity(long userId, long version, long grantId) {
         static final String KEY = SessionIdentity.class.getName();
@@ -37,6 +43,38 @@ class AuthService {
         if (accountRow == null || !matches) {
             throw unauthorized("账号或密码错误");
         }
+        return establish(accountRow);
+    }
+
+    /** 验证码入口只服务已登记的手机号（FR-01），任何路径都不创建账号。 */
+    void sendSmsCode(String mobile) {
+        if (mobile == null || !mobile.matches("[0-9]{11}")) {
+            throw badRequest("请输入 11 位手机号");
+        }
+        AccountRow account = mapper.findByAccount(mobile, true);
+        if (account == null) {
+            throw badRequest("该手机号未注册，不能使用验证码登录");
+        }
+        log.info("模拟发送验证码 mobile={} code={}", mobile, SMS_TEST_CODE);
+    }
+
+    @Transactional(readOnly = true)
+    Login smsLogin(String mobile, String code) {
+        if (mobile == null || !mobile.matches("[0-9]{11}") || code == null || code.isEmpty()) {
+            throw badRequest("请输入手机号和验证码");
+        }
+        if (!SMS_TEST_CODE.equals(code)) {
+            throw unauthorized("验证码错误");
+        }
+        AccountRow account = mapper.findByAccount(mobile, true);
+        if (account == null) {
+            throw unauthorized("该手机号未注册，不能使用验证码登录");
+        }
+        return establish(account);
+    }
+
+    /** 两种登录方式共享的会话建立规则：停用禁止登录、必须有有效授权、首次改密限制照旧。 */
+    private Login establish(AccountRow accountRow) {
         if (!"ACTIVE".equals(accountRow.getUserStatus())) {
             throw unauthorized("账号已停用，不能登录");
         }

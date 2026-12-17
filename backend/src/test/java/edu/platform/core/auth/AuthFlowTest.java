@@ -57,6 +57,62 @@ class AuthFlowTest extends CoreIntegrationTest {
     }
 
     @Test
+    void smsCodeOnlyServesExistingMobileAndNeverCreatesAccount() throws Exception {
+        mvc.perform(post("/api/auth/sms-code").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13900000000\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("该手机号未注册，不能使用验证码登录"));
+        mvc.perform(post("/api/auth/sms-code").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"123\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/sms-code").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13800000002\"}"))
+                .andExpect(status().isOk());
+        // 验证码入口的任何路径都不得创建新账号。
+        assertEquals(8, count("SELECT COUNT(*) FROM sys_user"));
+    }
+
+    @Test
+    void smsLoginChecksCodeStatusGrantAndFirstChangeRules() throws Exception {
+        mvc.perform(post("/api/auth/sms-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13900000000\",\"code\":\"123456\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("该手机号未注册，不能使用验证码登录"));
+        assertEquals(8, count("SELECT COUNT(*) FROM sys_user"));
+        mvc.perform(post("/api/auth/sms-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13800000002\",\"code\":\"000000\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("验证码错误"));
+        mvc.perform(post("/api/auth/sms-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13800000005\",\"code\":\"123456\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("账号已停用，不能登录"));
+        mvc.perform(post("/api/auth/sms-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13800000006\",\"code\":\"123456\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("账号没有可用授权，不能登录"));
+        var result = mvc.perform(post("/api/auth/sms-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13800000002\",\"code\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("school.admin"))
+                .andReturn();
+        var session = (MockHttpSession) result.getRequest().getSession(false);
+        mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("school.admin"));
+        // 验证码登录不绕过首次改密：mustChangePassword 照常返回，未改密仍被限制。
+        var admin = mvc.perform(post("/api/auth/sms-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\":\"13800000001\",\"code\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mustChangePassword").value(true))
+                .andReturn();
+        var adminSession = (MockHttpSession) admin.getRequest().getSession(false);
+        mvc.perform(get("/api/users/page?page=1&size=10").session(adminSession))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("请先修改密码"));
+    }
+
+    @Test
     void firstLoginCanOnlyChangePasswordAndRefreshSession() throws Exception {
         MockHttpSession session = sessionOf("platform.admin");
         mvc.perform(get("/api/users/page?page=1&size=10").session(session))
