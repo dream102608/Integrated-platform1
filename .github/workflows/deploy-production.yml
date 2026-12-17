@@ -33,7 +33,7 @@ jobs:
           : "${DEPLOY_KNOWN_HOSTS:?Add the DEPLOY_KNOWN_HOSTS GitHub Actions secret}"
 
           install -m 700 -d "$RUNNER_TEMP/deploy-ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy-ssh/key"
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$RUNNER_TEMP/deploy-ssh/key"
           chmod 600 "$RUNNER_TEMP/deploy-ssh/key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-ssh/known_hosts"
           chmod 600 "$RUNNER_TEMP/deploy-ssh/known_hosts"
