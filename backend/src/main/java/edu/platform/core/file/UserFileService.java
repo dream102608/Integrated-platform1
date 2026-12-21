@@ -1,7 +1,6 @@
 package edu.platform.core.file;
 
 import edu.platform.core.auth.Access;
-import edu.platform.core.file.UserFileMapper.FileInfo;
 import edu.platform.core.file.UserFileMapper.StoredFile;
 import edu.platform.core.org.OrgScope;
 import java.io.IOException;
@@ -13,6 +12,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,17 +28,21 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class UserFileService {
+public class UserFileService {
     private static final Logger log = LoggerFactory.getLogger(UserFileService.class);
     private static final int MAX_BYTES = 10 * 1024 * 1024;
     private final UserFileMapper mapper;
     private final OrgScope scope;
     private final Path root;
+    private final Map<String, BusinessFileAccess> businessPolicies;
 
-    UserFileService(UserFileMapper mapper, OrgScope scope, @Value("${platform.file-root}") String root) {
+    UserFileService(UserFileMapper mapper, OrgScope scope, @Value("${platform.file-root}") String root,
+                    List<BusinessFileAccess> businessPolicies) {
         this.mapper = mapper;
         this.scope = scope;
         this.root = Path.of(root).toAbsolutePath().normalize();
+        this.businessPolicies = businessPolicies.stream()
+                .collect(Collectors.toUnmodifiableMap(BusinessFileAccess::businessType, Function.identity()));
     }
 
     List<FileInfo> list(Access actor, long userId) {
@@ -57,6 +63,17 @@ class UserFileService {
     @Transactional
     FileInfo upload(Access actor, long userId, MultipartFile file) {
         requireAccess(actor, userId);
+        return store(actor, "USER", userId, file);
+    }
+
+    @Transactional
+    public FileInfo uploadForBusiness(Access actor, String bizType, long bizId, MultipartFile file) {
+        BusinessFileAccess policy = policy(bizType);
+        policy.requireUpload(actor, bizId);
+        return store(actor, bizType, bizId, file);
+    }
+
+    private FileInfo store(Access actor, String bizType, long bizId, MultipartFile file) {
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "附件不能为空");
         }
@@ -80,9 +97,9 @@ class UserFileService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "附件保存失败，请联系管理员");
         }
         format.verify(bytes, path);
-        var stored = new StoredFile(userId, name, key, format.contentType, bytes.length, checksum(bytes));
+        var stored = new StoredFile(bizId, bizType, name, key, format.contentType, bytes.length, checksum(bytes));
         mapper.insert(stored, actor.userId());
-        FileInfo info = mapper.uploaded(key);
+        FileInfo info = mapper.uploaded(key, bizType);
         mapper.audit(actor.userId(), info.id());
         return info;
     }
@@ -104,9 +121,25 @@ class UserFileService {
     }
 
     Download download(Access actor, long id) {
+        return read(actor, id, "DOWNLOAD", false);
+    }
+
+    Download preview(Access actor, long id) {
+        return read(actor, id, "PREVIEW", true);
+    }
+
+    private Download read(Access actor, long id, String action, boolean inline) {
         StoredFile file = mapper.find(id);
         if (file == null) throw missing();
-        requireAccess(actor, file.userId());
+        BusinessFileAccess businessPolicy = null;
+        if ("USER".equals(file.bizType())) requireAccess(actor, file.bizId());
+        else {
+            businessPolicy = policy(file.bizType());
+            businessPolicy.requireRead(actor, file.bizId());
+        }
+        if (inline && !List.of("image/png", "image/jpeg", "application/pdf").contains(file.contentType())) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "该文件类型不支持浏览器预览，请下载后查看");
+        }
         // 即使存储记录异常，也只读取本目录下由本服务生成的普通文件，不跟随符号链接。
         if (!file.storageKey().matches("[0-9a-f]{32}")) throw missing();
         Path path = root.resolve(file.storageKey());
@@ -118,6 +151,7 @@ class UserFileService {
                     || !checksum(bytes).equals(file.checksum())) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "附件校验失败，请联系管理员");
             }
+            if (businessPolicy != null) businessPolicy.recordUse(actor, file.bizId(), action);
             return new Download(file.originalName(), file.contentType(), bytes);
         } catch (IOException failure) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "附件读取失败，请联系管理员");
@@ -134,6 +168,12 @@ class UserFileService {
 
     private static ResponseStatusException missing() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "附件不存在");
+    }
+
+    private BusinessFileAccess policy(String businessType) {
+        BusinessFileAccess policy = businessPolicies.get(businessType);
+        if (policy == null) throw missing();
+        return policy;
     }
 
     record Download(String name, String contentType, byte[] bytes) {}

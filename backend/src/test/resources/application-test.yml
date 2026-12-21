@@ -10,3 +10,5 @@ spring:
         - classpath:db/core/V002__management.sql
         - optional:classpath*:db/modules/*/V*.sql
         - classpath:db/core/V006__registration.sql
+        - classpath:db/core/V010__audit_scope.sql
+        - classpath:db/core/V011__notifications.sql

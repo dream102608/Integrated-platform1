@@ -31,7 +31,9 @@ function logout() {
           <nav v-if="identity" aria-label="主导航">
             <template v-if="!identity.mustChangePassword">
               <router-link to="/dashboard">工作台</router-link>
+              <router-link to="/notifications">站内消息</router-link>
               <router-link v-if="canManageDirectory" to="/orgs">组织架构</router-link>
+              <router-link v-if="canManageDirectory" to="/audit">操作日志</router-link>
               <router-link v-if="activeGrant?.roleCode !== 'STUDENT'" to="/directory">
                 {{ canManageDirectory ? '人员管理' : '班级名录' }}
               </router-link>

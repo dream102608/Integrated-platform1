@@ -76,8 +76,8 @@ interface AuthMapper {
                      @Param("authVersion") long authVersion);
 
     @Insert("""
-            INSERT INTO sys_audit_log (actor_user_id, action, biz_type, biz_id)
-            VALUES (#{actorId}, #{action}, 'USER', #{targetId})
+            INSERT INTO sys_audit_log (actor_user_id, action, biz_type, biz_id, scope_org_id)
+            SELECT #{actorId}, #{action}, 'USER', id, org_id FROM sys_user WHERE id=#{targetId}
             """)
     int insertAudit(@Param("actorId") long actorId, @Param("action") String action,
                     @Param("targetId") long targetId);

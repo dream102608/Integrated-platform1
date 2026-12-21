@@ -41,8 +41,8 @@ interface OrgMapper {
     void update(OrgNode node);
 
     @Insert("""
-            INSERT INTO sys_audit_log(actor_user_id, action, biz_type, biz_id)
-            VALUES (#{actorId}, #{action}, 'ORG', #{orgId})
+            INSERT INTO sys_audit_log(actor_user_id, action, biz_type, biz_id, scope_org_id)
+            VALUES (#{actorId}, #{action}, 'ORG', #{orgId}, #{orgId})
             """)
     void audit(long actorId, String action, long orgId);
 

@@ -1,6 +1,7 @@
 package edu.platform.modules.course;
 
 import edu.platform.core.auth.Access;
+import edu.platform.core.file.FileInfo;
 import edu.platform.core.modules.ModuleAccess.Created;
 import edu.platform.core.modules.ModuleAccess.Decision;
 import edu.platform.core.web.ApiResult;
@@ -8,6 +9,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/course/courses")
@@ -33,6 +36,13 @@ class CourseController {
     ApiResult<Created> edit(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id,
                             @Valid @RequestBody CourseService.Input input) {
         return ApiResult.ok(service.save(actor, id, input));
+    }
+
+    @PostMapping(value = "/{id}/materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ApiResult<List<FileInfo>> uploadMaterials(@RequestAttribute(Access.ATTRIBUTE) Access actor,
+                                               @PathVariable long id,
+                                               @RequestParam(required = false) List<MultipartFile> uploads) {
+        return ApiResult.ok(service.uploadMaterials(actor, id, uploads));
     }
 
     @PostMapping("/{id}/submit-review")

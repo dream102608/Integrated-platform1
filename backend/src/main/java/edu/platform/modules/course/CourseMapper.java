@@ -11,7 +11,8 @@ import org.apache.ibatis.annotations.*;
 interface CourseMapper {
     record Course(long id, long classId, String className, long schoolId, long creatorId, String title,
                   String description, BigDecimal hours, int passScore, String status, String reason) {}
-    record Lesson(long id, long courseId, String chapter, String title, String url, int duration, boolean required) {}
+    record Lesson(long id, long courseId, String chapter, String title, String url, String materialUrl,
+                  int duration, boolean required) {}
     // choices / answers 只写入服务端序列化过的 JSON 数组，返回时避免再包一层字符串。
     record Question(long id, long courseId, String type, String prompt, @JsonRawValue String options,
                     String answer, int points) {}
@@ -21,6 +22,8 @@ interface CourseMapper {
     record Attempt(long id, long enrollmentId, @JsonRawValue String answers, Integer objectiveScore,
                    Integer manualScore, LocalDateTime submittedAt, LocalDateTime publishedAt,
                    LocalDateTime withdrawnAt, String withdrawReason) {}
+    record MaterialScope(long classId, long schoolId, long creatorId, String status) {}
+    record Material(long id, String originalName, long fileSize, LocalDateTime createdAt, long courseId) {}
 
     String HEADER = """
             SELECT c.id,c.class_id,g.org_name,c.school_id,c.creator_id,c.title,c.description,
@@ -79,6 +82,13 @@ interface CourseMapper {
     @Select(HEADER + " WHERE c.id=#{id} FOR UPDATE OF c")
     Course lock(long id);
 
+    @Select("SELECT class_id,school_id,creator_id,status FROM course WHERE id=#{id}")
+    MaterialScope materialScope(long id);
+
+    @Select("<script>SELECT id,original_name AS originalName,file_size AS fileSize,created_at AS createdAt,biz_id AS courseId " +
+            "FROM sys_file WHERE biz_type='COURSE_MATERIAL' AND biz_id IN " + IDS + " ORDER BY id</script>")
+    List<Material> materials(@Param("ids") List<Long> ids);
+
     @Insert("""
             INSERT INTO course(class_id,school_id,creator_id,title,description,hours,pass_score)
             VALUES(#{c.classId},#{school},#{creator},#{c.title},#{c.description},#{c.hours},#{c.passScore})
@@ -102,8 +112,8 @@ interface CourseMapper {
     void clearQuestions(long id);
 
     @Insert("""
-            INSERT INTO course_lesson(course_id,chapter,title,url,duration,required)
-            VALUES(#{id},#{l.chapter},#{l.title},#{l.url},#{l.duration},#{l.required})
+            INSERT INTO course_lesson(course_id,chapter,title,url,material_url,duration,required)
+            VALUES(#{id},#{l.chapter},#{l.title},#{l.url},#{l.materialUrl},#{l.duration},#{l.required})
             """)
     void addLesson(long id, CourseService.LessonInput l);
 
@@ -116,7 +126,7 @@ interface CourseMapper {
     @Update("UPDATE course SET status=#{status},reason=#{reason} WHERE id=#{id}")
     void transition(long id, String status, String reason);
 
-    @Select("<script>SELECT id,course_id,chapter,title,url,duration,required FROM course_lesson WHERE course_id IN "
+    @Select("<script>SELECT id,course_id,chapter,title,url,material_url,duration,required FROM course_lesson WHERE course_id IN "
             + IDS + " ORDER BY id</script>")
     List<Lesson> lessons(@Param("ids") List<Long> ids);
 

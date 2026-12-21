@@ -83,8 +83,10 @@ interface DirectoryMapper extends BaseMapper<DirectoryUser> {
     void bind(@Param("userId") long userId, @Param("roleId") long roleId, @Param("orgId") long orgId);
 
     @Insert("""
-            INSERT INTO sys_audit_log(actor_user_id, action, biz_type, biz_id)
-            VALUES (#{actorId}, #{action}, #{bizType}, #{bizId})
+            INSERT INTO sys_audit_log(actor_user_id, action, biz_type, biz_id, scope_org_id)
+            VALUES (#{actorId}, #{action}, #{bizType}, #{bizId},
+              CASE WHEN #{bizType}='ORG' THEN #{bizId}
+                   ELSE (SELECT org_id FROM sys_user WHERE id=#{bizId}) END)
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void audit(Audit event);

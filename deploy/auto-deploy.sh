@@ -68,6 +68,39 @@ migration_baseline_exists() {
       count="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'teaching' AND table_name = 'sys_registration_invite'")"
       [[ "$count" == "1" ]]
       ;;
+    core/V010__audit_scope.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'teaching' AND table_name = 'sys_audit_log' AND column_name = 'scope_org_id'")"
+      [[ "$count" == "1" ]] || return 1
+      db_query "UPDATE sys_audit_log l JOIN sys_user u ON u.id=l.actor_user_id SET l.scope_org_id=u.org_id WHERE l.scope_org_id IS NULL"
+      ;;
+    modules/practice/V008__project_scope.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'teaching' AND table_name = 'practice_project' AND column_name = 'scope_org_id'")"
+      [[ "$count" == "1" ]]
+      ;;
+    modules/practice/V009__participant_org.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'teaching' AND table_name = 'practice_participant' AND column_name = 'student_org_id'")"
+      [[ "$count" == "1" ]]
+      ;;
+    modules/course/V007__lesson_material.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'teaching' AND table_name = 'course_lesson' AND column_name = 'material_url'")"
+      [[ "$count" == "1" ]]
+      ;;
+    modules/practice/V011__external_hours.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'teaching' AND table_name IN ('practice_import_batch','practice_external_hours','practice_import_row')")"
+      [[ "$count" == "3" ]]
+      ;;
+    modules/course/V012__question_bank.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'teaching' AND table_name = 'course_question_bank'")"
+      [[ "$count" == "1" ]]
+      ;;
+    core/V011__notifications.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'teaching' AND table_name = 'sys_notification'")"
+      [[ "$count" == "1" ]]
+      ;;
+    modules/resource/V013__teaching_resources.sql)
+      count="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'teaching' AND table_name IN ('teaching_resource','teaching_resource_review','resource_favorite','resource_feedback','resource_usage_log','teaching_resource_course_link')")"
+      [[ "$count" == "6" ]]
+      ;;
     *)
       return 1
       ;;

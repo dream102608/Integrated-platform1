@@ -21,6 +21,8 @@ const router = createRouter({
     { path: '/orgs', name: 'orgs', component: () => import('./pages/OrgsPage.vue'), meta: { title: '组织架构' } },
     { path: '/directory', name: 'directory', component: () => import('./pages/DirectoryPage.vue'), meta: { title: '人员名录' } },
     { path: '/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: '账号安全' } },
+    { path: '/audit', name: 'audit', component: () => import('./pages/AuditPage.vue'), meta: { title: '操作日志' } },
+    { path: '/notifications', name: 'notifications', component: () => import('./pages/NotificationsPage.vue'), meta: { title: '站内消息' } },
     ...moduleRoutes,
     { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
   ],
@@ -60,6 +62,10 @@ router.beforeEach(async to => {
   }
   if (to.name === 'users' && !canManageUsers.value) {
     ElMessage.warning('当前身份无权管理账号')
+    return '/dashboard'
+  }
+  if (to.name === 'audit' && !canManageDirectory.value) {
+    ElMessage.warning('当前身份无权查询操作日志')
     return '/dashboard'
   }
 })

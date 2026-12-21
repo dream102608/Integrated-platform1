@@ -1,6 +1,6 @@
 # 一体化教学平台
 
-公共平台支持账号和授权、组织、人员与学生导入、资料附件、工作台。工作台提供公益实践和在线课程的独立入口。当前交付两条主流程，详细范围见 `docs/BUSINESS_API.md`。继续开发前先看 `AGENTS.md`，每次修改后都在该文件的变更记录顶部追加一条。
+公共平台支持账号和授权、组织、人员与学生导入、资料附件、工作台。工作台提供公益实践、在线课程和可选教学资源的独立入口。详细范围见 `docs/BUSINESS_API.md`。继续开发前先看 `AGENTS.md`，每次修改后都在该文件的变更记录顶部追加一条。
 
 ## 技术栈
 
@@ -14,11 +14,11 @@
 
 Windows 本机演示可双击 `start.bat`。脚本依赖本机 `D:\DevEnv` 工具链、已有的本地 MySQL 数据目录或运行中的 `127.0.0.1:33769` 实例（仅限隔离演示环境，root 空密码）。其他电脑请使用下方手动启动步骤。不要把临时目录作为正式数据存储。
 
-脚本先检查 `8088` 和 `5173` 是否空闲，再检查 `teaching` 库并按顺序补齐 V001–V006；演示种子只向空库写入。迁移失败时停止，请先备份并检查表结构。前端代理健康检查成功后打开 `http://127.0.0.1:5173/login`。升级时先关闭原来的前后端窗口，再运行脚本，避免新页面调用旧后端。
+脚本先检查 `8088` 和 `5173` 是否空闲，再检查 `teaching` 库并按顺序补齐迁移；演示种子只向空库写入。迁移失败时停止，请先备份并检查表结构。前端代理健康检查成功后打开 `http://127.0.0.1:5173/login`。升级时先关闭原来的前后端窗口，再运行脚本，避免新页面调用旧后端。
 
 ### 手动启动
 
-1. 准备 MySQL 8，并创建数据库 `teaching`。可在根目录按 `.env.example` 设置 `.env` 中的数据库密码后执行 `docker compose up -d mysql`，空数据目录首次启动依次执行 V001–V006。已有数据库不会自动升级，按下节补齐缺失脚本。
+1. 准备 MySQL 8，并创建数据库 `teaching`。可在根目录按 `.env.example` 设置 `.env` 中的数据库密码后执行 `docker compose up -d mysql`，空数据目录首次启动按初始化目录中的迁移执行。已有数据库不会自动升级，按下节补齐缺失脚本。
 2. 需要演示账号时，再手工执行一次 `backend/src/main/resources/db/core/dev-seed.sql`。五个账号都是虚构数据，初始密码为 `ChangeMe1`，首次登录必须修改。不要在正式环境使用这组数据。
 3. 按 `.env.example` 设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`。后端直接读取这些环境变量，不会自动加载 `.env`。
 4. 在 `backend` 执行 `mvn spring-boot:run`。
@@ -38,8 +38,16 @@ Windows 本机演示可双击 `start.bat`。脚本依赖本机 `D:\DevEnv` 工�
 4. `backend/src/main/resources/db/modules/course/V004__course.sql`：在线课程。
 5. `backend/src/main/resources/db/modules/course/V005__withdrawal.sql`：成绩撤回与有效时长唯一约束，在线课程必须执行。
 6. `backend/src/main/resources/db/core/V006__registration.sql`：学生邀请注册，已有 V005 的库只需新增这张表，不必重导演示账号。
+7. `backend/src/main/resources/db/modules/course/V007__lesson_material.sql`：为课时增加可选资料链接。
+8. `backend/src/main/resources/db/modules/practice/V008__project_scope.sql`：为实践项目增加开放组织范围。
+9. `backend/src/main/resources/db/modules/practice/V009__participant_org.sql`：记录学生报名时组织，用于跨班参与时的数据授权。
+10. `backend/src/main/resources/db/core/V010__audit_scope.sql`：为操作日志记录查询范围。
+11. `backend/src/main/resources/db/core/V011__notifications.sql`：用户站内消息及已读状态。
+12. `backend/src/main/resources/db/modules/practice/V011__external_hours.sql`：第三方实践时长导入批次、逐行结果及有效学时。
+13. `backend/src/main/resources/db/modules/course/V012__question_bank.sql`：公共、组织和课程题库；Excel 导入及组卷在课程编辑页操作。
+14. `backend/src/main/resources/db/modules/resource/V013__teaching_resources.sql`：教学资源审核、附件、评价、收藏、使用记录及课程关联。仅启用资源模块时执行。
 
-两个方向默认启用。停用某一方向时，在后端设置 `MODULES_PRACTICE_ENABLED=false` 或 `MODULES_COURSE_ENABLED=false`，在 `frontend/.env.local` 中设置相应的 `VITE_MODULE_PRACTICE_ENABLED=false` 或 `VITE_MODULE_COURSE_ENABLED=false`，重启后端、重新启动或构建前端。停用不删表。
+公益实践、在线课程和教学资源默认启用。按需停用时，在后端设置 `MODULES_PRACTICE_ENABLED=false`、`MODULES_COURSE_ENABLED=false` 或 `MODULES_RESOURCE_ENABLED=false`，并在 `frontend/.env.local` 设置对应的 `VITE_MODULE_PRACTICE_ENABLED=false`、`VITE_MODULE_COURSE_ENABLED=false` 或 `VITE_MODULE_RESOURCE_ENABLED=false`，重启后端、重新启动或构建前端。停用不删表；资源模块停用时不装配资源 API、工作台入口或课程关联接口。
 
 ### 学生注册与登录
 

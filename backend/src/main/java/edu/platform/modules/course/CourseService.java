@@ -5,24 +5,30 @@ import static edu.platform.core.modules.ModuleAccess.*;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.platform.core.auth.Access;
+import edu.platform.core.file.FileInfo;
+import edu.platform.core.file.UserFileService;
 import edu.platform.core.modules.ModuleAccess;
 import edu.platform.core.modules.ModuleEntry;
+import edu.platform.core.notification.NotificationService;
 import edu.platform.modules.course.CourseMapper.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @Transactional
 class CourseService implements ModuleEntry {
     record LessonInput(@NotBlank @Size(max=100) String chapter, @NotBlank @Size(max=100) String title,
-                       @NotBlank @Size(max=1024) String url, @Min(1) @Max(86400) int duration,
+                       @NotBlank @Size(max=1024) String url, @Size(max=1024) String materialUrl,
+                       @Min(1) @Max(86400) int duration,
                        boolean required) {}
     record QuestionInput(@NotNull @Pattern(regexp="SINGLE|MULTIPLE|BOOLEAN|TEXT") String type,
                          @NotBlank @Size(max=1000) String prompt,
@@ -36,17 +42,24 @@ class CourseService implements ModuleEntry {
                  @NotEmpty @Size(max=100) List<@Valid @NotNull QuestionInput> questions) {}
     record Pulse(@Positive long lessonId, @Min(0) int position, @Min(0) @Max(30) int seconds) {}
     record Learner(@JsonUnwrapped Enrollment enrollment, List<Progress> progress, List<Attempt> attempts) {}
+    record MaterialView(long id, String originalName, long fileSize, LocalDateTime createdAt) {}
     record View(@JsonUnwrapped Course course, List<Lesson> lessons, List<Question> questions,
+                List<MaterialView> materials,
                 List<Learner> enrollments) {}
 
     private final CourseMapper mapper;
     private final ModuleAccess access;
     private final ObjectMapper json;
+    private final UserFileService files;
+    private final NotificationService notifications;
 
-    CourseService(CourseMapper mapper, ModuleAccess access, ObjectMapper json) {
+    CourseService(CourseMapper mapper, ModuleAccess access, ObjectMapper json, UserFileService files,
+                  NotificationService notifications) {
         this.mapper = mapper;
         this.access = access;
         this.json = json;
+        this.files = files;
+        this.notifications = notifications;
     }
 
     @Override public String id() { return "course"; }
@@ -69,6 +82,7 @@ class CourseService implements ModuleEntry {
         var courses = mapper.courses(scope, self, actor.userId());
         if (courses.isEmpty()) return List.of();
         var ids = courses.stream().map(Course::id).toList();
+        var materials = mapper.materials(ids).stream().collect(Collectors.groupingBy(CourseMapper.Material::courseId));
         var lessons = mapper.lessons(ids).stream().collect(Collectors.groupingBy(Lesson::courseId));
         var questions = mapper.questions(ids).stream().collect(Collectors.groupingBy(Question::courseId));
         var enrolled = mapper.enrollments(ids, scope, self);
@@ -80,21 +94,24 @@ class CourseService implements ModuleEntry {
         var learners = enrolled.stream().map(e -> new Learner(e, progress.getOrDefault(e.id(), List.of()),
                 attempts.getOrDefault(e.id(), List.of()))).collect(Collectors.groupingBy(e -> e.enrollment().courseId()));
         return courses.stream().map(c -> view(c, lessons.get(c.id()), questions.get(c.id()),
-                learners.getOrDefault(c.id(), List.of()), self != null)).toList();
+                materials.getOrDefault(c.id(), List.of()), learners.getOrDefault(c.id(), List.of()), self != null)).toList();
     }
 
-    private View view(Course c, List<Lesson> lessons, List<Question> paper, List<Learner> learners, boolean student) {
-        if (!student) return new View(c, lessons, paper, learners);
+    private View view(Course c, List<Lesson> lessons, List<Question> paper, List<CourseMapper.Material> materials,
+                      List<Learner> learners, boolean student) {
+        List<MaterialView> visibleMaterials = materials.stream()
+                .map(f -> new MaterialView(f.id(), f.originalName(), f.fileSize(), f.createdAt())).toList();
+        if (!student) return new View(c, lessons, paper, visibleMaterials, learners);
         // 先裁剪再序列化，不能将答案或未选课视频 URL 发到浏览器再隐藏。
         if (learners.isEmpty()) {
             var outline = lessons.stream().map(l -> new Lesson(l.id(), l.courseId(), l.chapter(), l.title(),
-                    null, l.duration(), l.required())).toList();
-            return new View(c, outline, List.of(), learners);
+                    null, null, l.duration(), l.required())).toList();
+            return new View(c, outline, List.of(), List.of(), learners);
         }
         var exam = complete(lessons, learners.get(0).progress()) ? paper.stream()
                 .map(q -> new Question(q.id(), q.courseId(), q.type(), q.prompt(), q.options(), null, q.points()))
                 .toList() : List.<Question>of();
-        return new View(c, lessons, exam, learners);
+        return new View(c, lessons, exam, visibleMaterials, learners);
     }
 
     private boolean complete(List<Lesson> lessons, List<Progress> progress) {
@@ -118,22 +135,29 @@ class CourseService implements ModuleEntry {
         }
         for (var lesson : input.lessons()) mapper.addLesson(id, lesson);
         for (var q : input.questions()) mapper.addQuestion(id, q, json.valueToTree(q.options()).toString());
-        access.audit(actor, "COURSE_SAVED", "COURSE", id);
+        access.audit(actor, "COURSE_SAVED", "COURSE", id, input.classId());
         return new Created(id);
+    }
+
+    List<FileInfo> uploadMaterials(Access actor, long id, List<MultipartFile> uploads) {
+        Course c = managed(actor, id);
+        allow(c.creatorId() == actor.userId());
+        editable(c);
+        List<MultipartFile> filesToUpload = uploads == null ? List.of() : uploads;
+        if (filesToUpload.isEmpty() || filesToUpload.size() > 5) throw bad("请选择 1 至 5 个课程资料文件");
+        if (filesToUpload.stream().filter(java.util.Objects::nonNull).mapToLong(MultipartFile::getSize).sum()
+                > 25L * 1024 * 1024) throw bad("课程资料总大小不能超过 25 MB");
+        List<FileInfo> result = filesToUpload.stream()
+                .map(file -> files.uploadForBusiness(actor, "COURSE_MATERIAL", id, file)).toList();
+        access.audit(actor, "COURSE_MATERIALS_UPLOADED", "COURSE", id, c.classId());
+        return result;
     }
 
     private void validate(Input input) {
         if (input.lessons().stream().noneMatch(LessonInput::required)) throw bad("至少设置一个必修课时");
         for (var l : input.lessons()) {
-            try {
-                URI uri = URI.create(l.url());
-                if (uri.getHost() == null || uri.getUserInfo() != null
-                        || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) {
-                    throw bad("请使用 HTTP 或 HTTPS 视频地址");
-                }
-            } catch (IllegalArgumentException invalid) {
-                throw bad("课时视频地址格式不正确");
-            }
+            validateWebUrl(l.url(), "视频");
+            if (l.materialUrl() != null && !l.materialUrl().isBlank()) validateWebUrl(l.materialUrl(), "资料");
         }
         if (input.questions().stream().mapToInt(QuestionInput::points).sum() != 100) throw bad("试卷总分应为 100 分");
         for (var q : input.questions()) {
@@ -148,6 +172,18 @@ class CourseService implements ModuleEntry {
                 validateChoice(q.type(), count, q.answer());
                 if ("MULTIPLE".equals(q.type()) && q.answer().length() < 2) throw bad("多选题至少设置两个正确选项");
             }
+        }
+    }
+
+    private void validateWebUrl(String value, String label) {
+        try {
+            URI uri = URI.create(value);
+            if (uri.getHost() == null || uri.getUserInfo() != null
+                    || !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) {
+                throw bad("请使用 HTTP 或 HTTPS " + label + "地址");
+            }
+        } catch (IllegalArgumentException invalid) {
+            throw bad(label + "地址格式不正确");
         }
     }
 
@@ -178,7 +214,7 @@ class CourseService implements ModuleEntry {
         allow(actor.userId() == c.creatorId());
         editable(c);
         mapper.transition(id, "PENDING", null);
-        access.audit(actor, "COURSE_SUBMITTED", "COURSE", id);
+        access.audit(actor, "COURSE_SUBMITTED", "COURSE", id, c.classId());
     }
 
     void review(Access actor, long id, Decision decision) {
@@ -187,7 +223,10 @@ class CourseService implements ModuleEntry {
         check("PENDING".equals(c.status()), "课程不在待审核状态");
         String status = decision.approved() ? "PUBLISHED" : "REJECTED";
         mapper.transition(id, status, decision.comment());
-        access.audit(actor, "COURSE_" + status, "COURSE", id);
+        access.audit(actor, "COURSE_" + status, "COURSE", id, c.classId());
+        String outcome = decision.approved() ? "课程审核通过" : "课程需要修改";
+        String detail = decision.approved() ? "" : "，原因：" + decision.comment();
+        notifications.send(c.creatorId(), "COURSE", outcome, c.title() + detail, "COURSE", id);
     }
 
     void open(Access actor, long id) {
@@ -196,7 +235,7 @@ class CourseService implements ModuleEntry {
                 ("SCHOOL_ADMIN".equals(actor.roleCode()) && actor.orgId() == c.schoolId()));
         check("PUBLISHED".equals(c.status()), "只有审核通过且未开放的课程可开放");
         mapper.transition(id, "OPEN", null);
-        access.audit(actor, "COURSE_OPENED", "COURSE", id);
+        access.audit(actor, "COURSE_OPENED", "COURSE", id, c.classId());
     }
 
     private Course available(Access actor, long id) {
@@ -206,10 +245,12 @@ class CourseService implements ModuleEntry {
     }
 
     void enroll(Access actor, long id) {
-        available(actor, id);
+        Course c = available(actor, id);
         check(mapper.enrollment(id, actor.userId()) == null, "已经选过这门课");
         mapper.enroll(id, actor.userId());
-        access.audit(actor, "COURSE_ENROLLED", "COURSE", id);
+        access.audit(actor, "COURSE_ENROLLED", "COURSE", id, c.classId());
+        notifications.send(c.creatorId(), "COURSE", "有学生选修课程",
+                c.title() + "：" + actor.identity().realName() + " 已选课。", "COURSE", id);
     }
 
     Progress progress(Access actor, long id, Pulse pulse) {
@@ -273,13 +314,16 @@ class CourseService implements ModuleEntry {
         check(mark.publishedAt() == null && mapper.publish(attempt, manual, actor.userId()) == 1, "成绩已发布");
         if (manual + mark.objectiveScore() >= c.passScore()) {
             mapper.award(mark.enrollmentId(), attempt, c.hours());
-            access.audit(actor, "COURSE_AWARDED", "ENROLLMENT", mark.enrollmentId());
+            access.audit(actor, "COURSE_AWARDED", "ENROLLMENT", mark.enrollmentId(), mark.orgId());
         }
-        access.audit(actor, "SCORE_PUBLISHED", "ATTEMPT", attempt);
+        access.audit(actor, "SCORE_PUBLISHED", "ATTEMPT", attempt, mark.orgId());
+        String result = manual + mark.objectiveScore() >= c.passScore() ? "考试通过" : "考试未通过，可重考";
+        notifications.send(mark.studentId(), "COURSE", "课程成绩已发布",
+                c.title() + "：" + (manual + mark.objectiveScore()) + " 分，" + result + "。", "COURSE", id);
     }
 
     void withdraw(Access actor, long id, long attempt, String reason) {
-        managed(actor, id);
+        Course c = managed(actor, id);
         Mark mark = required(mapper.mark(id, attempt));
         access.reviewer(actor, mark.studentId());
         allow(access.visible(actor).contains(mark.orgId()));
@@ -287,8 +331,10 @@ class CourseService implements ModuleEntry {
         check(mapper.withdraw(attempt, actor.userId(), reason.strip()) == 1, "成绩尚未发布或已撤回");
         // 未及格没有发放；及格的发放也只标记撤回，保留被作废的证书编号。
         if (mapper.revoke(attempt) == 1) {
-            access.audit(actor, "COURSE_REVOKED", "ENROLLMENT", mark.enrollmentId());
+            access.audit(actor, "COURSE_REVOKED", "ENROLLMENT", mark.enrollmentId(), mark.orgId());
         }
-        access.audit(actor, "SCORE_WITHDRAWN", "ATTEMPT", attempt);
+        access.audit(actor, "SCORE_WITHDRAWN", "ATTEMPT", attempt, mark.orgId());
+        notifications.send(mark.studentId(), "COURSE", "课程成绩已撤回",
+                c.title() + "：管理员撤回了最新成绩，原因：" + reason.strip(), "COURSE", id);
     }
 }

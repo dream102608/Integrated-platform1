@@ -14,7 +14,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 11MB
+      max-request-size: 26MB
   web:
     resources:
       add-mappings: false
@@ -39,3 +39,5 @@ modules:
     enabled: ${MODULES_PRACTICE_ENABLED:true}
   course:
     enabled: ${MODULES_COURSE_ENABLED:true}
+  resource:
+    enabled: ${MODULES_RESOURCE_ENABLED:true}
