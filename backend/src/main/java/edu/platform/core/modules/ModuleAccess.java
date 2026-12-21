@@ -48,6 +48,28 @@ public class ModuleAccess {
         return school;
     }
 
+    /** Staff may manage a project when its range includes their authorization, or the range is beneath it. */
+    public void projectStaff(Access actor, long scopeOrgId) {
+        allow(scope.isAdmin(actor) || "TEACHER".equals(actor.roleCode()));
+        allow(mapper.scopeContains(scopeOrgId, actor.orgId()) == 1 || scope.ids(actor).contains(scopeOrgId));
+    }
+
+    /** Project approval belongs to an administrator explicitly authorized at the selected range. */
+    public void reviewScope(Access actor, long scopeOrgId) {
+        scope.requireAdmin(actor);
+        scope.requireVisible(actor, scopeOrgId);
+        allow(mapper.activeOrg(scopeOrgId) == 1);
+    }
+
+    public boolean includes(long scopeOrgId, long orgId) {
+        return mapper.scopeContains(scopeOrgId, orgId) == 1;
+    }
+
+    public void requireConfiguredScope(Access actor, long scopeOrgId) {
+        scope.requireVisible(actor, scopeOrgId);
+        allow(mapper.activeOrg(scopeOrgId) == 1);
+    }
+
     public long inSchool(Access actor) {
         allow(student(actor));
         Long school = mapper.studentSchool(actor.userId(), actor.orgId());
@@ -63,7 +85,11 @@ public class ModuleAccess {
     }
 
     public void audit(Access actor, String action, String type, long target) {
-        mapper.audit(actor.userId(), action, type, target);
+        mapper.audit(actor.userId(), action, type, target, actor.orgId());
+    }
+
+    public void audit(Access actor, String action, String type, long target, long scopeOrgId) {
+        mapper.audit(actor.userId(), action, type, target, scopeOrgId);
     }
 
     public static void allow(boolean allowed) {

@@ -25,6 +25,55 @@ http.interceptors.response.use(
 
 export const getHealth = () => http.get('/system/health')
 export const getDashboard = () => http.get('/dashboard')
+export const auditLogs = params => http.get('/audit-logs', { params })
+export const notifications = {
+  inbox: () => http.get('/notifications'),
+  read: id => http.post(`/notifications/${id}/read`),
+  readAll: () => http.post('/notifications/read-all'),
+}
+
+export const practiceImports = {
+  upload: (scopeOrgId, file) => {
+    const form = new FormData()
+    form.append('scopeOrgId', scopeOrgId)
+    form.append('file', file)
+    return http.post('/practice/import-batches', form, { timeout: 180000 })
+  },
+  batches: () => http.get('/practice/import-batches'),
+  batch: id => http.get(`/practice/import-batches/${id}`),
+  externalHours: () => http.get('/practice/external-hours'),
+}
+
+export const courseQuestionBank = {
+  list: courseId => http.get('/course/question-bank', { params: { courseId } }),
+  create: question => http.post('/course/question-bank', question),
+  import: (ownerOrgId, file, courseId = null) => {
+    const form = new FormData()
+    if (ownerOrgId != null) form.append('ownerOrgId', ownerOrgId)
+    if (courseId != null) form.append('courseId', courseId)
+    form.append('file', file)
+    return http.post('/course/question-bank/import', form, { timeout: 120000 })
+  },
+}
+
+export const teachingResources = {
+  list: params => http.get('/resources', { params }),
+  stats: () => http.get('/resources/stats'),
+  create: input => http.post('/resources', input),
+  update: (id, input) => http.put(`/resources/${id}`, input),
+  upload: (id, files) => {
+    const form = new FormData()
+    for (const file of files) form.append('uploads', file)
+    return http.post(`/resources/${id}/files`, form, { timeout: 120000 })
+  },
+  submit: id => http.post(`/resources/${id}/submit-review`),
+  review: (id, decision) => http.post(`/resources/${id}/review`, decision),
+  favorite: id => http.put(`/resources/${id}/favorites`),
+  unfavorite: id => http.delete(`/resources/${id}/favorites`),
+  rate: (id, rating, comment) => http.post(`/resources/${id}/reviews`, { rating, comment }),
+  linkCourse: (id, courseId) => http.post(`/resources/${id}/courses/${courseId}`),
+  unlinkCourse: (id, courseId) => http.delete(`/resources/${id}/courses/${courseId}`),
+}
 
 export const orgs = {
   tree: () => http.get('/orgs/tree'),

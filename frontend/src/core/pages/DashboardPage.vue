@@ -29,10 +29,12 @@ const actionNames = {
   COURSE_PUBLISHED: '通过课程审批', COURSE_REJECTED: '驳回课程', COURSE_OPENED: '开放课程',
   COURSE_ENROLLED: '选课', EXAM_SUBMITTED: '提交答卷', SCORE_PUBLISHED: '发布成绩', COURSE_AWARDED: '发放课程时长',
   SCORE_WITHDRAWN: '撤回成绩', COURSE_REVOKED: '撤回课程时长和证书',
+  RESOURCE_SAVED: '保存教学资源', RESOURCE_SUBMITTED: '提交资源审核',
+  RESOURCE_PUBLISHED: '通过资源审核', RESOURCE_REJECTED: '驳回教学资源', RESOURCE_FILES_UPLOADED: '上传资源附件',
 }
 const targetNames = {
   USER: '用户', ORG: '组织', FILE: '附件', STUDENT_IMPORT: '导入批次', PROJECT: '项目',
-  PARTICIPANT: '参与记录', COURSE: '课程', ENROLLMENT: '选课记录', ATTEMPT: '答卷',
+  PARTICIPANT: '参与记录', COURSE: '课程', RESOURCE: '教学资源', ENROLLMENT: '选课记录', ATTEMPT: '答卷',
 }
 
 // 两端同时启用才显示入口。公共页面不直接引用任何业务模块组件或接口。

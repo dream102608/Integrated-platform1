@@ -4,6 +4,7 @@ const definitions = import.meta.glob('../modules/*/routes.js', { eager: true, im
 const enabled = {
   practice: import.meta.env.VITE_MODULE_PRACTICE_ENABLED !== 'false',
   course: import.meta.env.VITE_MODULE_COURSE_ENABLED !== 'false',
+  resource: import.meta.env.VITE_MODULE_RESOURCE_ENABLED !== 'false',
 }
 
 export const moduleRoutes = Object.entries(enabled).flatMap(([moduleId, active]) => {

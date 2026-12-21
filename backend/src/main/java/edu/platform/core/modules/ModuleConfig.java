@@ -23,4 +23,10 @@ public class ModuleConfig {
     @ComponentScan("edu.platform.modules.course")
     @MapperScan(basePackages = "edu.platform.modules.course", annotationClass = Mapper.class)
     static class Course {}
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(name = "modules.resource.enabled", havingValue = "true", matchIfMissing = true)
+    @ComponentScan("edu.platform.modules.resource")
+    @MapperScan(basePackages = "edu.platform.modules.resource", annotationClass = Mapper.class)
+    static class Resource {}
 }

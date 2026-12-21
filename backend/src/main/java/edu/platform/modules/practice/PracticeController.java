@@ -9,6 +9,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/practice/projects")
@@ -77,10 +79,22 @@ class PracticeController {
 
     record Submission(@NotBlank @Size(max=5000) String content) {}
 
-    @PostMapping("/{id}/submissions")
+    @PostMapping(value = "/{id}/submissions", consumes = MediaType.APPLICATION_JSON_VALUE)
     ApiResult<Void> result(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id,
                            @Valid @RequestBody Submission input) {
         service.submitResult(actor, id, input.content());
+        return ApiResult.ok(null);
+    }
+
+    @PostMapping(value = "/{id}/submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ApiResult<Void> resultWithAttachments(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id,
+                                          @RequestParam String content,
+                                          @RequestParam(required = false) List<MultipartFile> attachments) {
+        if (content == null || content.isBlank() || content.length() > 5000) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "成果内容不能为空且不能超过 5000 个字符");
+        }
+        service.submitResult(actor, id, content, attachments);
         return ApiResult.ok(null);
     }
 

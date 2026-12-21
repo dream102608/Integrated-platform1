@@ -43,6 +43,16 @@ public class OrgScope {
         return tree(actor).stream().map(OrgNode::id).toList();
     }
 
+    public List<Long> idsUnder(Access actor, long rootId) {
+        requireVisible(actor, rootId);
+        List<OrgNode> nodes = mapper.descendants(rootId);
+        if (nodes.stream().noneMatch(node -> node.id() == rootId && "ACTIVE".equals(node.status()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效组织");
+        }
+        return nodes.stream().filter(node -> "ACTIVE".equals(node.status()))
+                .map(OrgNode::id).toList();
+    }
+
     public void requireVisible(Access actor, long orgId) {
         if (!ids(actor).contains(orgId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "组织不在当前授权范围内");

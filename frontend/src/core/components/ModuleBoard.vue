@@ -14,6 +14,7 @@ const { run, pending, error } = useAction()
 const student = computed(() => activeGrant.value?.roleCode === 'STUDENT')
 const items = ref([])
 const classes = ref([])
+const scopeOrgs = ref([])
 const selectedId = ref(null)
 const current = computed(() => items.value.find(item => item.id === selectedId.value))
 const owner = computed(() => current.value?.creatorId === identity.value?.id)
@@ -40,6 +41,9 @@ function refresh() {
     if (!student.value) {
       const tree = await orgs.tree()
       const byId = new Map(tree.map(node => [node.id, node]))
+      scopeOrgs.value = tree.filter(node => node.status === 'ACTIVE').map(node => ({
+        id: node.id, type: node.orgType, name: node.orgName,
+      }))
       classes.value = tree.filter(node => node.orgType === 'CLASS' && node.status === 'ACTIVE').map(node => {
         const college = byId.get(node.parentId)
         const school = byId.get(college?.parentId)
@@ -57,7 +61,14 @@ function start(item) {
     classId: item?.classId ?? classes.value[0]?.id, title: item?.title ?? '',
     description: item?.description ?? '', hours: item?.hours ?? 1, ...props.draft(item),
   }
+  if ('scopeOrgId' in form.value && form.value.scopeOrgId == null) {
+    form.value.scopeOrgId = form.value.classId
+  }
   error.value = ''
+}
+
+function selectClass() {
+  if (form.value && 'scopeOrgId' in form.value) form.value.scopeOrgId = form.value.classId
 }
 
 function save() {
@@ -134,7 +145,7 @@ function exportAwards() {
       <h2>{{ editing ? '编辑' : '新建' }}{{ noun }}</h2>
       <div class="module-fields">
         <label>所属班级
-          <select class="field" v-model="form.classId" :disabled="!!editing" required>
+          <select class="field" v-model="form.classId" :disabled="!!editing" required @change="selectClass">
             <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
         </label>
@@ -143,7 +154,7 @@ function exportAwards() {
           max="9999.99" step="0.01" required /></label>
       </div>
       <label>{{ noun }}说明<textarea class="field" v-model.trim="form.description" required maxlength="2000" /></label>
-      <slot name="fields" :form="form" />
+      <slot name="fields" :form="form" :editing-id="editing" :scope-orgs="scopeOrgs" />
       <div class="module-buttons">
         <el-button :disabled="pending" @click="form = null; error = ''">取消</el-button>
         <el-button type="primary" native-type="submit" :loading="pending">保存草稿</el-button>
@@ -166,7 +177,7 @@ function exportAwards() {
           <h2>{{ current.title }}</h2>
           <span class="badge">{{ statuses[current.status] }}</span>
         </div>
-        <p class="muted">{{ current.className }} · {{ current.hours }} 小时</p>
+        <p class="muted">{{ current.className }} · 开放范围：{{ current.scopeOrgName || current.className }} · {{ current.hours }} 小时</p>
         <p class="module-copy">{{ current.description }}</p>
         <p v-if="current.reason" class="notice">驳回原因：{{ current.reason }}</p>
         <div v-if="!student && owner && ['DRAFT', 'REJECTED'].includes(current.status)" class="module-buttons">
@@ -178,7 +189,7 @@ function exportAwards() {
           <p v-else class="notice">等待其他有权限的管理员审批。</p>
         </template>
         <slot :item="current" :student="student" :owner="owner" :act="act" :pending="pending"
-          :reload="() => run(() => reload())" />
+          :scope-orgs="scopeOrgs" :reload="() => run(() => reload())" />
       </article>
       <p v-else-if="!pending && !error" class="empty">
         {{ student ? `开放的${noun}会在这里展示。` : `新建${noun}并保存草稿，即可提交审批。` }}

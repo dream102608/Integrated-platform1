@@ -89,6 +89,12 @@ if errorlevel 1 goto sqlfail
 call :needtable practice_project
 if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\practice\V003__practice.sql"
 if errorlevel 1 goto sqlfail
+call :needcolumn practice_project scope_org_id
+if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\practice\V008__project_scope.sql"
+if errorlevel 1 goto sqlfail
+call :needcolumn practice_participant student_org_id
+if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\practice\V009__participant_org.sql"
+if errorlevel 1 goto sqlfail
 call :needtable course
 if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\course\V004__course.sql"
 if errorlevel 1 goto sqlfail
@@ -97,6 +103,32 @@ if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\course\V005_
 if errorlevel 1 goto sqlfail
 call :needtable sys_registration_invite
 if errorlevel 1 call :runsql "backend\src\main\resources\db\core\V006__registration.sql"
+if errorlevel 1 goto sqlfail
+call :needcolumn sys_audit_log scope_org_id
+if errorlevel 1 call :runsql "backend\src\main\resources\db\core\V010__audit_scope.sql"
+if errorlevel 1 goto sqlfail
+call :needtable sys_notification
+if errorlevel 1 call :runsql "backend\src\main\resources\db\core\V011__notifications.sql"
+if errorlevel 1 goto sqlfail
+call :needcolumn course_lesson material_url
+if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\course\V007__lesson_material.sql"
+if errorlevel 1 goto sqlfail
+call :needtable practice_import_batch
+if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\practice\V011__external_hours.sql"
+if errorlevel 1 goto sqlfail
+call :needtable practice_external_hours
+if errorlevel 1 goto sqlfail
+call :needtable practice_import_row
+if errorlevel 1 goto sqlfail
+call :needtable course_question_bank
+if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\course\V012__question_bank.sql"
+if errorlevel 1 goto sqlfail
+call :needtable teaching_resource
+if errorlevel 1 call :runsql "backend\src\main\resources\db\modules\resource\V013__teaching_resources.sql"
+if errorlevel 1 goto sqlfail
+call :needtable resource_usage_log
+if errorlevel 1 goto sqlfail
+call :needtable teaching_resource_course_link
 if errorlevel 1 goto sqlfail
 rem 迁移可能在多个 DDL 语句之间中断。只检查第一列不足以证明整个脚本执行成功。
 call :needtable sys_file

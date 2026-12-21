@@ -11,22 +11,48 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface PracticeMapper {
-    record Project(long id, long classId, String className, long creatorId, String title, String description,
-                   BigDecimal hours, LocalDateTime startsAt, LocalDateTime endsAt, String status, String reason) {}
+    record Project(long id, long classId, String className, long scopeOrgId, String scopeOrgName,
+                   long creatorId, String title, String description, BigDecimal hours,
+                   LocalDateTime startsAt, LocalDateTime endsAt, String status, String reason) {}
     record Participant(long id, long projectId, long studentId, String studentName, String status,
-                       LocalDateTime createdAt, LocalDateTime checkedAt, String content, LocalDateTime submittedAt,
-                       String reason, LocalDateTime reviewedAt, BigDecimal awardedHours, String certificateNo,
-                       LocalDateTime issuedAt) {}
+                       LocalDateTime createdAt, LocalDateTime checkedAt, Long submissionId, String content,
+                       LocalDateTime submittedAt, String reason, LocalDateTime reviewedAt,
+                       BigDecimal awardedHours, String certificateNo, LocalDateTime issuedAt) {}
+    record FileScope(long studentId, long classId) {}
 
     String PROJECT = """
-            SELECT p.id,p.class_id,c.org_name,p.creator_id,p.title,p.description,p.hours,
+            SELECT p.id,p.class_id,c.org_name,COALESCE(p.scope_org_id,p.class_id) AS scope_org_id,
+                   s.org_name AS scope_org_name,
+                   p.creator_id,p.title,p.description,p.hours,
                    p.starts_at,p.ends_at,p.status,p.reason
             FROM practice_project p JOIN sys_org c ON c.id=p.class_id
+            JOIN sys_org s ON s.id=COALESCE(p.scope_org_id,p.class_id)
             """;
 
     @Select("<script>" + PROJECT + """
-            WHERE p.class_id IN
+            WHERE (COALESCE(p.scope_org_id,p.class_id) IN
             <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+            OR EXISTS (
+              SELECT 1 FROM sys_org d
+              LEFT JOIN sys_org p1 ON p1.id=d.parent_id
+              LEFT JOIN sys_org p2 ON p2.id=p1.parent_id
+              LEFT JOIN sys_org p3 ON p3.id=p2.parent_id
+              WHERE d.id IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+                AND COALESCE(p.scope_org_id,p.class_id) IN (d.id,p1.id,p2.id,p3.id)
+            )
+            <if test="self != null">
+              OR EXISTS (SELECT 1 FROM practice_participant own WHERE own.project_id=p.id AND own.student_id=#{self})
+            </if>
+            )
+            <if test="self == null">
+              AND (COALESCE(p.scope_org_id,p.class_id) IN
+                <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+                OR p.status='PUBLISHED' OR (p.status='ARCHIVED' AND EXISTS (
+                  SELECT 1 FROM practice_participant t WHERE t.project_id=p.id
+                    AND COALESCE(t.student_org_id,(SELECT u.org_id FROM sys_user u WHERE u.id=t.student_id))
+                      IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+                )))
+            </if>
             <if test="self != null">
               AND (p.status='PUBLISHED' OR (p.status='ARCHIVED' AND EXISTS (
                 SELECT 1 FROM practice_participant t WHERE t.project_id=p.id AND t.student_id=#{self})))
@@ -47,7 +73,11 @@ interface PracticeMapper {
             JOIN sys_user u ON u.id=t.student_id
             JOIN practice_project p ON p.id=t.project_id
             LEFT JOIN practice_award a ON a.participant_id=t.id
-            WHERE t.student_id=#{student} AND p.class_id=#{classId}
+            JOIN sys_org c ON c.id=COALESCE(t.student_org_id,#{classId})
+            LEFT JOIN sys_org p1 ON p1.id=c.parent_id
+            LEFT JOIN sys_org p2 ON p2.id=p1.parent_id
+            LEFT JOIN sys_org p3 ON p3.id=p2.parent_id
+            WHERE t.student_id=#{student} AND COALESCE(p.scope_org_id,p.class_id) IN (c.id,p1.id,p2.id,p3.id)
             """)
     Summary studentSummary(long student, long classId, LocalDateTime now);
 
@@ -59,8 +89,19 @@ interface PracticeMapper {
             FROM practice_project p
             LEFT JOIN practice_participant t ON t.project_id=p.id AND p.status='PUBLISHED'
                     AND t.status='SUBMITTED' AND t.student_id != #{actor}
-            WHERE p.class_id IN
+            LEFT JOIN sys_user u ON u.id=t.student_id
+            WHERE (COALESCE(p.scope_org_id,p.class_id) IN
             <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+            OR EXISTS (
+              SELECT 1 FROM sys_org d
+              LEFT JOIN sys_org p1 ON p1.id=d.parent_id
+              LEFT JOIN sys_org p2 ON p2.id=p1.parent_id
+              LEFT JOIN sys_org p3 ON p3.id=p2.parent_id
+              WHERE d.id IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+                AND COALESCE(p.scope_org_id,p.class_id) IN (d.id,p1.id,p2.id,p3.id)
+            ))
+            AND (t.id IS NULL OR COALESCE(t.student_org_id,u.org_id) IN
+            <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>)
             </script>
             """)
     long pendingWork(List<Long> classes, long actor, boolean admin);
@@ -69,37 +110,53 @@ interface PracticeMapper {
     @Select("""
             <script>
             SELECT t.id,t.project_id,t.student_id,u.real_name,t.status,t.created_at,t.checked_at,
-                   s.content,s.created_at AS submitted_at,s.reason,s.reviewed_at,a.hours,a.certificate_no,a.issued_at
+                   s.id AS submission_id,s.content,s.created_at AS submitted_at,s.reason,s.reviewed_at,
+                   a.hours,a.certificate_no,a.issued_at
             FROM practice_participant t JOIN sys_user u ON u.id=t.student_id
             LEFT JOIN practice_submission s ON s.id=(
               SELECT MAX(v.id) FROM practice_submission v WHERE v.participant_id=t.id)
             LEFT JOIN practice_award a ON a.participant_id=t.id
             WHERE t.project_id IN
             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-            <if test="self != null">AND t.student_id=#{self}</if>
+            <choose>
+              <when test="self != null">AND t.student_id=#{self}</when>
+              <otherwise>AND COALESCE(t.student_org_id,u.org_id) IN
+                <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+              </otherwise>
+            </choose>
             ORDER BY t.id
             </script>
             """)
-    List<Participant> participants(List<Long> ids, Long self);
+    List<Participant> participants(List<Long> ids, Long self, List<Long> classes);
+
+    @Select("SELECT p.student_id,COALESCE(p.student_org_id,u.org_id) AS class_id FROM practice_submission s " +
+            "JOIN practice_participant p ON p.id=s.participant_id JOIN sys_user u ON u.id=p.student_id WHERE s.id=#{id}")
+    FileScope fileScope(long id);
+
+    @Select("<script>SELECT id,original_name AS originalName,file_size AS fileSize,created_at AS createdAt,biz_id AS bizId FROM sys_file WHERE biz_type='PRACTICE_SUBMISSION' AND biz_id IN "
+            + "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach> ORDER BY id</script>")
+    List<SubmissionFile> submissionFiles(List<Long> ids);
+
+    record SubmissionFile(long id, String originalName, long fileSize, LocalDateTime createdAt, long bizId) {}
 
     @Select(PROJECT + " WHERE p.id=#{id} FOR UPDATE OF p")
     Project lock(long id);
 
     @Insert("""
-            INSERT INTO practice_project(class_id,creator_id,title,description,hours,starts_at,ends_at)
-            VALUES(#{p.classId},#{creator},#{p.title},#{p.description},#{p.hours},#{p.startsAt},#{p.endsAt})
+            INSERT INTO practice_project(class_id,scope_org_id,creator_id,title,description,hours,starts_at,ends_at)
+            VALUES(#{p.classId},#{scopeOrgId},#{creator},#{p.title},#{p.description},#{p.hours},#{p.startsAt},#{p.endsAt})
             """)
-    void create(PracticeService.Input p, long creator);
+    void create(PracticeService.Input p, long scopeOrgId, long creator);
 
     // 只在新增后、同一事务和连接内使用。
     @Select("SELECT LAST_INSERT_ID()")
     long insertedId();
 
     @Update("""
-            UPDATE practice_project SET title=#{p.title},description=#{p.description},hours=#{p.hours},
+            UPDATE practice_project SET scope_org_id=#{scopeOrgId},title=#{p.title},description=#{p.description},hours=#{p.hours},
                 starts_at=#{p.startsAt},ends_at=#{p.endsAt},status='DRAFT',reason=NULL WHERE id=#{id}
             """)
-    void update(long id, PracticeService.Input p);
+    void update(long id, PracticeService.Input p, long scopeOrgId);
 
     @Update("UPDATE practice_project SET status=#{status},reason=#{reason} WHERE id=#{id}")
     void transition(long id, String status, String reason);
@@ -107,12 +164,14 @@ interface PracticeMapper {
     @Select("SELECT COUNT(*) FROM practice_participant WHERE project_id=#{id} AND status='SUBMITTED'")
     int pending(long id);
 
-    @Insert("INSERT INTO practice_participant(project_id,student_id) VALUES(#{project},#{student})")
-    void signup(long project, long student);
+    @Insert("INSERT INTO practice_participant(project_id,student_id,student_org_id) VALUES(#{project},#{student},#{orgId})")
+    void signup(long project, long student, long orgId);
 
-    record Entry(long id, String status) {}
+    record Entry(long id, String status, long studentOrgId) {}
 
-    @Select("SELECT id,status FROM practice_participant WHERE project_id=#{project} AND student_id=#{student}")
+    @Select("SELECT t.id,t.status,COALESCE(t.student_org_id,u.org_id) AS student_org_id " +
+            "FROM practice_participant t JOIN sys_user u ON u.id=t.student_id " +
+            "WHERE t.project_id=#{project} AND t.student_id=#{student}")
     Entry entry(long project, long student);
 
     @Update("""
@@ -123,6 +182,9 @@ interface PracticeMapper {
 
     @Insert("INSERT INTO practice_submission(participant_id,content) VALUES(#{id},#{content})")
     void submit(long id, String content);
+
+    @Select("SELECT LAST_INSERT_ID()")
+    long insertedSubmissionId();
 
     @Update("""
             UPDATE practice_submission SET reviewer_id=#{reviewer},reviewed_at=NOW(),reason=#{reason}

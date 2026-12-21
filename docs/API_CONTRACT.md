@@ -1,6 +1,6 @@
 # 公共平台接口契约
 
-公共平台已实现 A0–A5。下文第一轮与第二轮保留各自的开发边界；公益实践、在线课程的功能卡、接口及表关系见 [业务模块契约](BUSINESS_API.md)。
+公共平台已实现 A0–A9。公共接口与公益实践、在线课程及可选教学资源的接口与表关系见 [业务模块契约](BUSINESS_API.md)。
 
 ## 功能卡 A0：运行状态
 
@@ -63,7 +63,7 @@
 ### A4 个人资料附件（FR-05）
 
 - `GET /api/files?userId=...` → `[{id,originalName,fileSize,createdAt}]`；`POST /api/files` multipart `file,userId` → 单条同结构。`GET /api/files/{id}/download` → 附件。本人可读写自己的资料；平台、学校、学院管理员可读写范围内用户资料。教师和学生不得操作他人附件。
-- V002 `sys_file` 绑定 `USER` 和 `sys_user.id`。服务器本地目录由 `PLATFORM_FILE_ROOT` 配置；图片 PNG/JPEG、PDF、DOCX、XLSX，单个 ≤10 MB。验收：真实上传下载一致、格式/大小错误、跨范围访问拒绝。其他业务附件接入时须独立校验对应业务。
+- V002 `sys_file` 可绑定 `USER` 和 `sys_user.id`、`PRACTICE_SUBMISSION` 和提交版本、`COURSE_MATERIAL` 和课程，或 `PRACTICE_IMPORT` 和导入批次。服务器本地目录由 `PLATFORM_FILE_ROOT` 配置；支持 PNG/JPEG、PDF、DOCX、XLSX，单个 ≤10 MB。业务文件下载会重新校验本人或当前授权组织；学生须已选课才能下载课程资料。
 
 ### A5 工作台与模块入口（FR-06、07）
 
@@ -87,3 +87,22 @@
 - `POST /api/auth/sms-login`：公开，`{mobile,code}` → Identity。验证码必须是测试码 `123456`；手机号未登记、验证码错误、账号停用、无有效授权均 401。成功后与密码登录共用同一会话建立规则：`mustChangePassword` 照常返回，验证码登录不绕过首次改密；改密、重置、启停对两种登录方式同样生效。
 - `sys_registration_invite` 关联签发授权、学校、班级和注册用户，数据库只保存邀请码摘要。注册时重新核对签发人、组织层级和学号；锁定邀请行，创建 `sys_user`、绑定唯一 STUDENT 授权、核销和 `sys_audit_log` 审计同事务。无效/过期/已用/学号不匹配返回统一 400；无发码权限 403；已登录注册、用户名/学号/手机号冲突 409。失败不消耗有效邀请。
 - 验收：首次访问、刷新与失效、跨班/低权限拒绝、替换与过期、重复及并发注册、注册后用用户名及手机号登录、名录与工作台数据一致。不新增短信依赖。
+
+### A8 操作日志检索（FR-07）
+
+- `GET /api/audit-logs?page=1&size=20&action=&bizType=&actorKeyword=&from=&to=`：平台、学校、学院管理员可按当前组织授权范围分页查询；`size` 最大 100，动作和操作人支持关键字，时间为 ISO 本地日期时间。返回 `{records:[{id,actorUserId,actorName,actorUsername,action,bizType,bizId,createdAt}],total,page,size}`。
+- 非管理员 403。V010 为 `sys_audit_log` 增加 `scope_org_id`，新审计记录需写入目标范围；历史记录按操作者组织回填。日志仅提供操作者、动作、业务类型、目标编号和时间，不返回密码、文件存储标识或业务正文。
+
+### 课程资料和实践导入附件
+
+- 在线课程创建人可在草稿或驳回状态上传课程资料，路径为 `POST /api/course/courses/{id}/materials`，multipart 重复字段 `uploads`，1–5 个 PNG/JPEG/PDF/DOCX/XLSX 文件，单个不超过 10 MB、总计不超过 25 MB。管理人员须有课程班级范围授权；学生须在本校选课后才能下载 `COURSE_MATERIAL` 文件。
+- 实践时长管理员导入文件与原始批次表相关联，业务类型 `PRACTICE_IMPORT`；文件下载按批次组织再次授权。其他未识别业务类型的文件拒绝下载。
+
+### A9 站内消息
+
+- `GET /api/notifications` 只返回当前账号自己的消息，最多 100 条，并附带未读数。消息来源是实践审核/报名/成果、课程审核/选课/成绩发布/撤回和教学资源审核。
+- `POST /api/notifications/{id}/read` 只允许本人标记未读消息；其他用户的编号按不存在处理。`POST /api/notifications/read-all` 仅更新本人未读消息。V011 的 `sys_notification` 保存状态提醒及已读时间；消息创建与业务状态变化处于同一事务。
+
+### 可选教学资源
+
+资源模块由 `MODULES_RESOURCE_ENABLED` 和 `VITE_MODULE_RESOURCE_ENABLED` 控制，API 与完整字段约束见 [业务模块契约](BUSINESS_API.md)「可选教学资源扩展」。资源附件预览使用 `GET /api/files/{id}/preview`，只允许 PDF、PNG、JPEG 内联；下载使用现有授权文件端点。V013 仅在资源模块启用时需要执行。

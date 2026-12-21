@@ -83,6 +83,9 @@ async function submit() {
   <video :key="selected.id" ref="video" :src="selected.url" controls playsinline preload="metadata"
     @loadedmetadata="resume" @playing="report('start')" @seeked="report('start')" @timeupdate="report('tick')"
     @pause="report('pause')" @ended="report('pause')" @error="error = '视频无法播放，请联系授课教师检查视频地址。'" />
+  <p v-if="selected.materialUrl" class="module-buttons">
+    <a :href="selected.materialUrl" target="_blank" rel="noopener noreferrer">打开本课时资料</a>
+  </p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p class="muted">约每 10 秒保存一次，暂停时也会保存。拖动只更新断点；剩余时长可重播补足。</p>
   <h2>结课考试</h2>

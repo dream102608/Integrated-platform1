@@ -1,7 +1,6 @@
 package edu.platform.core.file;
 
 import edu.platform.core.auth.Access;
-import edu.platform.core.file.UserFileMapper.FileInfo;
 import edu.platform.core.web.ApiResult;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -50,5 +49,17 @@ class UserFileController {
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.parseMediaType(download.contentType()))
                 .body(download.bytes());
+    }
+
+    @GetMapping("/{id}/preview")
+    ResponseEntity<byte[]> preview(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id) {
+        var preview = service.preview(actor, id);
+        var inline = ContentDisposition.inline().filename(preview.name(), StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, inline.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(preview.contentType()))
+                .body(preview.bytes());
     }
 }
