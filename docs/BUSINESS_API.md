@@ -55,6 +55,17 @@
 - `POST /api/course/courses/{id}/attempts/{attemptId}/withdraw`：范围内管理员提交 `{reason}` 撤回最新一次已发布成绩；保留原答卷、成绩和发放历史，同时作废对应时长与证书。学生可重考，旧答卷不可直接再发布。
 - V004：`course` 一对多 `course_lesson`、`course_question`、`course_enrollment`；每选课记录关联各课时 `course_progress` 和多次 `course_attempt`；`course_award` 关联答卷。V005 为成绩和发放记录增加撤回字段，同一选课最多一条有效发放。V007 为课时增加可选资料链接，V012 增加公共和组织题库。验收：驳回、学校隔离、断点与必修门槛、客观和人工分数、失败重考、重复提交和发放、撤回重考。
 
+### C2 · 在线课程第三批增强（V016）
+
+- 课程信息扩展：`Input` 增加可选字段 `coverUrl`（HTTP/HTTPS 封面图）、`category`、`teacherName`、`institution`、`leaderName`、`rules`、`recommended`。课程返回增加 `coverUrl,category,teacherName,institution,leaderName,rules,recommended,version,schools`。列表支持前端按分类/教师/机构筛选，学生按“未选课/学习中/待出分/已结课”筛选，教师按课程状态筛选。
+- 课时顺序：编辑时提交的 lessons 顺序即发布顺序，课程编辑页提供上移/下移；`POST /api/course/courses/check-video`（`{url}`，仅教师及管理员）对视频地址发出 HEAD/GET Range 探测并返回 `{reachable,status,contentType,message}`。
+- 多学校分别开放：`POST /api/course/courses/{id}/open` 将课程开放给原开课学校并写入 `course_school`；平台管理员可 `PUT /api/course/courses/{id}/schools`（`{schoolIds:[...]}`）增减开放学校（原开课学校不可移除）；`GET /api/course/courses/schools` 返回启用学校列表。学生选课与列表可见性按原校或 `course_school` 判断，开放后分别向各校在校学生生效。
+- 课程版本：`POST /api/course/courses/{id}/new-version` 由创建人对 PUBLISHED/OPEN 课程复制出 DRAFT 新版本（`version+1`），复制课时与试题；旧版本及既有选课、进度、成绩保留不变。
+- 题库扩展：`questionBank` 题目增加 `explanation,difficulty(EASY/MEDIUM/HARD),tags,knowledge,status,ownerName,courseTitle`。`GET /api/course/question-bank/manage?type=&difficulty=&status=&keyword=` 返回公共题库、授权组织题库及本人课程题库（含已停用）；`PUT /api/course/question-bank/{id}/enable` 重新启用；停用与启用仍限创建人。Excel 模板在原 8 列后新增可选列 `题目解析、难度、标签、知识点`，导入结果 `errors:[{rowNo,message}]` 用于逐行展示。
+- 评分先保存后发布：`POST /api/course/courses/{id}/attempts/{attemptId}/save`（`{items:[{questionId,score}],reason?}`）为每道主观题逐题评分并保存草稿，不改 `published_at`、不发时长；`GET .../attempts/{attemptId}/items` 返回逐题得分，`GET .../attempts/{attemptId}/changes` 返回评分/修改记录 `[{id,actorName,beforeScore,afterScore,reason,createdAt}]`。`POST .../publish` 的 `manualScore` 改为可选：未传时使用已保存评分；发布时若总分与已保存不同也会记录修改。
+- 站内消息：学生完成全部必修课时后发送“已满足考试条件”；成绩发布且及格时额外发送“证书已生成”，包含证书编号。
+- V016 新增 `course_school`、`course_attempt_item`、`course_score_change`，为 `course`、`course_question_bank`、`course_attempt` 增加相应字段；前端新增 `/question-bank` 题库管理页。
+
 所有关键动作在同一事务写 `sys_audit_log`。档案中的证书支持通过浏览器打印或另存 PDF。导出时重新查询权限范围内的列表，仅下载当前筛选结果中有效的时长与证书明细（CSV）。
 
 ## 公共站内消息

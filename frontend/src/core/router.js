@@ -76,6 +76,10 @@ router.beforeEach(async to => {
     ElMessage.warning('学生身份请查看本人公益档案')
     return '/archive'
   }
+  if (to.name === 'question-bank' && activeGrant.value?.roleCode === 'STUDENT') {
+    ElMessage.warning('当前身份不能维护题库')
+    return '/course'
+  }
 })
 
 router.afterEach(to => {

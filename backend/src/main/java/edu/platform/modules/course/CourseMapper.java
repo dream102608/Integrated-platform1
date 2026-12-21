@@ -10,7 +10,10 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 interface CourseMapper {
     record Course(long id, long classId, String className, long schoolId, long creatorId, String title,
-                  String description, BigDecimal hours, int passScore, String status, String reason) {}
+                  String description, BigDecimal hours, int passScore, String status, String reason,
+                  String coverUrl, String category, String teacherName, String institution, String leaderName,
+                  String rules, boolean recommended, int version) {}
+    record SchoolRef(long id, String name) {}
     record Lesson(long id, long courseId, String chapter, String title, String url, String materialUrl,
                   int duration, boolean required) {}
     // choices / answers 只写入服务端序列化过的 JSON 数组，返回时避免再包一层字符串。
@@ -21,13 +24,19 @@ interface CourseMapper {
     record Progress(long enrollmentId, long lessonId, int position, int watched) {}
     record Attempt(long id, long enrollmentId, @JsonRawValue String answers, Integer objectiveScore,
                    Integer manualScore, LocalDateTime submittedAt, LocalDateTime publishedAt,
+                   LocalDateTime savedAt, Long savedBy,
                    LocalDateTime withdrawnAt, String withdrawReason) {}
+    record GradedItem(long questionId, int score) {}
+    record ScoreChange(long id, long attemptId, long actorId, String actorName, Integer beforeScore,
+                       int afterScore, String reason, LocalDateTime createdAt) {}
     record MaterialScope(long classId, long schoolId, long creatorId, String status) {}
     record Material(long id, String originalName, long fileSize, LocalDateTime createdAt, long courseId) {}
 
     String HEADER = """
             SELECT c.id,c.class_id,g.org_name,c.school_id,c.creator_id,c.title,c.description,
-                   c.hours,c.pass_score,c.status,c.reason FROM course c JOIN sys_org g ON g.id=c.class_id
+                   c.hours,c.pass_score,c.status,c.reason,c.cover_url,c.category,c.teacher_name,
+                   c.institution,c.leader_name,c.rules,c.recommended,c.version
+            FROM course c JOIN sys_org g ON g.id=c.class_id
             """;
     String IDS = "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>";
     String SCOPE = "<foreach collection='scope' item='org' open='(' separator=',' close=')'>#{org}</foreach>";
@@ -42,7 +51,9 @@ interface CourseMapper {
                                THEN 1 END),
                    COALESCE(SUM(a.hours),0), COUNT(a.valid_enrollment)
             FROM course_enrollment e JOIN sys_user u ON u.id=e.student_id
-            JOIN course c ON c.id=e.course_id AND c.school_id=u.school_id AND c.status='OPEN'
+            JOIN course c ON c.id=e.course_id AND c.status='OPEN'
+              AND (c.school_id=u.school_id OR EXISTS (
+                SELECT 1 FROM course_school cs WHERE cs.course_id=c.id AND cs.school_id=u.school_id))
             LEFT JOIN course_award a ON a.valid_enrollment=e.id
             WHERE e.student_id=#{actor}
             """)
@@ -70,7 +81,9 @@ interface CourseMapper {
     @Select("<script>" + HEADER + """
             <choose>
               <when test="self != null">
-                WHERE c.status='OPEN' AND c.school_id=(SELECT school_id FROM sys_user WHERE id=#{self})
+                WHERE c.status='OPEN' AND (c.school_id=(SELECT school_id FROM sys_user WHERE id=#{self})
+                  OR EXISTS (SELECT 1 FROM course_school cs WHERE cs.course_id=c.id
+                             AND cs.school_id=(SELECT school_id FROM sys_user WHERE id=#{self})))
               </when>
               <otherwise>
                 WHERE NOT EXISTS (SELECT 1 FROM course_enrollment mine
@@ -85,13 +98,31 @@ interface CourseMapper {
     @Select("SELECT class_id,school_id,creator_id,status FROM course WHERE id=#{id}")
     MaterialScope materialScope(long id);
 
+    @Select("SELECT id,org_name AS name FROM sys_org WHERE org_type='SCHOOL' AND status='ACTIVE' ORDER BY id")
+    List<SchoolRef> activeSchools();
+
+    @Select("SELECT cs.school_id AS id,o.org_name AS name FROM course_school cs JOIN sys_org o ON o.id=cs.school_id " +
+            "WHERE cs.course_id=#{id} ORDER BY cs.school_id")
+    List<SchoolRef> openedSchools(long id);
+
+    @Select("SELECT COUNT(*) FROM course_school WHERE course_id=#{courseId} AND school_id=#{schoolId}")
+    int schoolOpened(long courseId, long schoolId);
+
+    @Insert("INSERT IGNORE INTO course_school(course_id,school_id,opened_by) VALUES(#{courseId},#{schoolId},#{actor})")
+    int addSchool(long courseId, long schoolId, long actor);
+
+    @Delete("DELETE FROM course_school WHERE course_id=#{courseId} AND school_id=#{schoolId}")
+    int removeSchool(long courseId, long schoolId);
+
     @Select("<script>SELECT id,original_name AS originalName,file_size AS fileSize,created_at AS createdAt,biz_id AS courseId " +
             "FROM sys_file WHERE biz_type='COURSE_MATERIAL' AND biz_id IN " + IDS + " ORDER BY id</script>")
     List<Material> materials(@Param("ids") List<Long> ids);
 
     @Insert("""
-            INSERT INTO course(class_id,school_id,creator_id,title,description,hours,pass_score)
-            VALUES(#{c.classId},#{school},#{creator},#{c.title},#{c.description},#{c.hours},#{c.passScore})
+            INSERT INTO course(class_id,school_id,creator_id,title,description,hours,pass_score,
+              cover_url,category,teacher_name,institution,leader_name,rules,recommended)
+            VALUES(#{c.classId},#{school},#{creator},#{c.title},#{c.description},#{c.hours},#{c.passScore},
+              #{c.coverUrl},#{c.category},#{c.teacherName},#{c.institution},#{c.leaderName},#{c.rules},#{c.recommended})
             """)
     void create(CourseService.Input c, long school, long creator);
 
@@ -100,9 +131,36 @@ interface CourseMapper {
 
     @Update("""
             UPDATE course SET title=#{c.title},description=#{c.description},hours=#{c.hours},
-            pass_score=#{c.passScore},status='DRAFT',reason=NULL WHERE id=#{id}
+            pass_score=#{c.passScore},cover_url=#{c.coverUrl},category=#{c.category},
+            teacher_name=#{c.teacherName},institution=#{c.institution},leader_name=#{c.leaderName},
+            rules=#{c.rules},recommended=#{c.recommended},version=version+1,
+            status='DRAFT',reason=NULL WHERE id=#{id}
             """)
     void edit(long id, CourseService.Input c);
+
+    // 从已有课程复制为新版本草稿；旧课程及其学习记录保持不变。
+    @Insert("""
+            INSERT INTO course(class_id,school_id,creator_id,title,description,hours,pass_score,
+              cover_url,category,teacher_name,institution,leader_name,rules,recommended,version)
+            SELECT class_id,school_id,creator_id,title,description,hours,pass_score,
+              cover_url,category,teacher_name,institution,leader_name,rules,recommended,version+1
+            FROM course WHERE id=#{source}
+            """)
+    void copyCourse(long source);
+
+    @Insert("""
+            INSERT INTO course_lesson(course_id,chapter,title,url,material_url,duration,required)
+            SELECT #{target},chapter,title,url,material_url,duration,required FROM course_lesson
+            WHERE course_id=#{source} ORDER BY id
+            """)
+    void copyLessons(long source, long target);
+
+    @Insert("""
+            INSERT INTO course_question(course_id,type,prompt,choices,answer,points)
+            SELECT #{target},type,prompt,choices,answer,points FROM course_question
+            WHERE course_id=#{source} ORDER BY id
+            """)
+    void copyQuestions(long source, long target);
 
     // 只可替换未发布草稿的编排；开放后没有删除课时或试题的路径。
     @Delete("DELETE FROM course_lesson WHERE course_id=#{id}")
@@ -192,25 +250,57 @@ interface CourseMapper {
     @Select("""
             <script>
             SELECT id,enrollment_id,answers,IF(#{hide} AND published_at IS NULL,NULL,objective_score),
-                   manual_score,submitted_at,published_at,withdrawn_at,withdraw_reason
+                   manual_score,submitted_at,published_at,saved_at,saved_by,withdrawn_at,withdraw_reason
             FROM course_attempt WHERE enrollment_id IN
             """ + IDS + " ORDER BY id DESC</script>")
     List<Attempt> attempts(List<Long> ids, boolean hide);
 
-    record Mark(long enrollmentId, long studentId, long orgId, int objectiveScore, LocalDateTime publishedAt) {}
+    record Mark(long enrollmentId, long studentId, long orgId, int objectiveScore, Integer manualScore,
+                LocalDateTime savedAt, Long savedBy, LocalDateTime publishedAt) {}
 
     @Select("""
-            SELECT a.enrollment_id,e.student_id,u.org_id,a.objective_score,a.published_at
+            SELECT a.enrollment_id,e.student_id,u.org_id,a.objective_score,a.manual_score,
+                   a.saved_at,a.saved_by,a.published_at
             FROM course_attempt a JOIN course_enrollment e ON e.id=a.enrollment_id
             JOIN sys_user u ON u.id=e.student_id WHERE a.id=#{attempt} AND e.course_id=#{course}
             """)
     Mark mark(long course, long attempt);
+
+    @Insert("""
+            INSERT INTO course_attempt_item(attempt_id,question_id,score,grader_id)
+            VALUES(#{attempt},#{question},#{score},#{actor})
+            ON DUPLICATE KEY UPDATE score=#{score},grader_id=#{actor},graded_at=NOW()
+            """)
+    void saveItem(long attempt, long question, int score, long actor);
+
+    @Select("SELECT question_id AS questionId,score FROM course_attempt_item WHERE attempt_id=#{attempt}")
+    List<GradedItem> items(long attempt);
+
+    @Update("""
+            UPDATE course_attempt SET manual_score=#{score},saved_at=NOW(),saved_by=#{actor}
+            WHERE id=#{attempt} AND published_at IS NULL
+            """)
+    int saveGrading(long attempt, int score, long actor);
 
     @Update("""
             UPDATE course_attempt SET manual_score=#{score},published_at=NOW(),publisher_id=#{actor}
             WHERE id=#{id} AND published_at IS NULL
             """)
     int publish(long id, int score, long actor);
+
+    @Insert("""
+            INSERT INTO course_score_change(attempt_id,actor_id,before_score,after_score,reason)
+            VALUES(#{attempt},#{actor},#{before},#{after},#{reason})
+            """)
+    void scoreChange(long attempt, long actor, Integer before, int after, String reason);
+
+    @Select("""
+            SELECT sc.id,sc.attempt_id AS attemptId,sc.actor_id AS actorId,u.real_name AS actorName,
+                   sc.before_score AS beforeScore,sc.after_score AS afterScore,sc.reason,sc.created_at AS createdAt
+            FROM course_score_change sc JOIN sys_user u ON u.id=sc.actor_id
+            WHERE sc.attempt_id=#{attempt} ORDER BY sc.id
+            """)
+    List<ScoreChange> scoreChanges(long attempt);
 
     @Insert("""
             INSERT INTO course_award(enrollment_id,attempt_id,hours,certificate_no)

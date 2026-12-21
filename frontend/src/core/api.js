@@ -101,7 +101,11 @@ export const practice = {
 
 export const courseQuestionBank = {
   list: courseId => http.get('/course/question-bank', { params: { courseId } }),
+  manage: params => http.get('/course/question-bank/manage', { params }),
   create: question => http.post('/course/question-bank', question),
+  update: (id, question) => http.put(`/course/question-bank/${id}`, question),
+  disable: id => http.put(`/course/question-bank/${id}/disable`),
+  enable: id => http.put(`/course/question-bank/${id}/enable`),
   import: (ownerOrgId, file, courseId = null) => {
     const form = new FormData()
     if (ownerOrgId != null) form.append('ownerOrgId', ownerOrgId)

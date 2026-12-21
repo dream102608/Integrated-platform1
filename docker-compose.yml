@@ -26,3 +26,4 @@ services:
       - ./backend/src/main/resources/db/core/V011__notifications.sql:/docker-entrypoint-initdb.d/V011__notifications.sql:ro
       - ./backend/src/main/resources/db/core/V014__archive_stats.sql:/docker-entrypoint-initdb.d/V014__archive_stats.sql:ro
       - ./backend/src/main/resources/db/core/V015__practice_enhance.sql:/docker-entrypoint-initdb.d/V015__practice_enhance.sql:ro
+      - ./backend/src/main/resources/db/modules/course/V016__course_center.sql:/docker-entrypoint-initdb.d/V016__course_center.sql:ro

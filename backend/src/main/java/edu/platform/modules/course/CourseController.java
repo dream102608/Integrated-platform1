@@ -26,6 +26,11 @@ class CourseController {
         return ApiResult.ok(service.list(actor));
     }
 
+    @GetMapping("/schools")
+    ApiResult<List<CourseMapper.SchoolRef>> schools(@RequestAttribute(Access.ATTRIBUTE) Access actor) {
+        return ApiResult.ok(service.schools());
+    }
+
     @PostMapping
     ApiResult<Created> create(@RequestAttribute(Access.ATTRIBUTE) Access actor,
                               @Valid @RequestBody CourseService.Input input) {
@@ -64,6 +69,28 @@ class CourseController {
         return ApiResult.ok(null);
     }
 
+    record Schools(@NotNull @Size(max=200) List<Long> schoolIds) {}
+
+    @PutMapping("/{id}/schools")
+    ApiResult<CourseService.SchoolOpened> updateSchools(@RequestAttribute(Access.ATTRIBUTE) Access actor,
+                                                         @PathVariable long id,
+                                                         @Valid @RequestBody Schools schools) {
+        return ApiResult.ok(service.updateSchools(actor, id, schools.schoolIds()));
+    }
+
+    @PostMapping("/{id}/new-version")
+    ApiResult<Created> newVersion(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id) {
+        return ApiResult.ok(service.newVersion(actor, id));
+    }
+
+    record VideoUrl(@NotBlank @Size(max=1024) String url) {}
+
+    @PostMapping("/check-video")
+    ApiResult<CourseService.VideoCheck> checkVideo(@RequestAttribute(Access.ATTRIBUTE) Access actor,
+                                                    @Valid @RequestBody VideoUrl body) {
+        return ApiResult.ok(service.checkVideo(actor, body.url()));
+    }
+
     @PostMapping("/{id}/enroll")
     ApiResult<Void> enroll(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id) {
         service.enroll(actor, id);
@@ -85,7 +112,26 @@ class CourseController {
         return ApiResult.ok(null);
     }
 
-    record Grade(@NotNull @Min(0) @Max(100) Integer manualScore) {}
+    @PostMapping("/{id}/attempts/{attemptId}/save")
+    ApiResult<Void> saveGrading(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id,
+                                @PathVariable long attemptId, @Valid @RequestBody CourseService.Grading grading) {
+        service.saveGrading(actor, id, attemptId, grading);
+        return ApiResult.ok(null);
+    }
+
+    @GetMapping("/{id}/attempts/{attemptId}/items")
+    ApiResult<List<CourseMapper.GradedItem>> gradingItems(@RequestAttribute(Access.ATTRIBUTE) Access actor,
+                                                            @PathVariable long id, @PathVariable long attemptId) {
+        return ApiResult.ok(service.gradingItems(actor, id, attemptId));
+    }
+
+    @GetMapping("/{id}/attempts/{attemptId}/changes")
+    ApiResult<List<CourseMapper.ScoreChange>> scoreChanges(@RequestAttribute(Access.ATTRIBUTE) Access actor,
+                                                             @PathVariable long id, @PathVariable long attemptId) {
+        return ApiResult.ok(service.scoreChanges(actor, id, attemptId));
+    }
+
+    record Grade(@Min(0) @Max(100) Integer manualScore) {}
 
     @PostMapping("/{id}/attempts/{attemptId}/publish")
     ApiResult<Void> publish(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id,
