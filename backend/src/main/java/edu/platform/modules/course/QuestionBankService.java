@@ -145,7 +145,8 @@ class QuestionBankService {
                     validate(q);
                     rows.add(new Parsed(index + 1, q, null));
                 } catch (RuntimeException invalid) {
-                    String message = invalid instanceof ResponseStatusException ? invalid.getReason() : "默认分值格式不正确";
+                    String message = invalid instanceof ResponseStatusException status
+                            ? status.getReason() : "默认分值格式不正确";
                     rows.add(new Parsed(index + 1, null, message));
                 }
             }
