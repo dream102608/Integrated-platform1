@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Iphone, Key, Lock, Message, Postcard, User } from '@element-plus/icons-vue'
 import PlatformBrand from '../components/PlatformBrand.vue'
+import campusHero from '../assets/campus-hero.jpg'
 import { auth } from '../api'
 import { passwordError, setIdentity, useAction } from '../session'
 
@@ -109,28 +110,40 @@ function register() {
 <template>
   <main class="center login">
     <div class="login-card panel">
-      <div class="campus"><platform-brand /></div>
+      <div class="campus" :style="{ '--hero-img': `url(${campusHero})` }">
+        <div class="campus-head">
+          <platform-brand />
+          <p class="campus-tag">实践记录成长 · 课程点亮学分</p>
+        </div>
+        <p class="campus-caption" aria-hidden="true">公益实践时长认证 · 在线课程考核发证</p>
+      </div>
       <form :key="formKey" :class="{ registering }"
         @submit.prevent="registering ? register() : smsMode ? smsSubmit() : login()">
-        <h1>{{ registering ? '学生注册' : '账号登录' }}</h1>
-        <div v-if="!registering" class="mode-tabs">
-          <button type="button" :class="{ active: !smsMode }" @click="smsMode = false">密码登录</button>
-          <button type="button" :class="{ active: smsMode }" @click="smsMode = true">验证码登录</button>
+        <div class="form-head">
+          <h1>{{ registering ? '学生注册' : '欢迎回来' }}</h1>
+          <p class="subtitle">
+            {{ registering ? '凭班级邀请码激活账号，开启校园实践与课程学习' : '登录一体化教学平台，查看待办与成长档案' }}
+          </p>
+        </div>
+        <div v-if="!registering" class="mode-tabs" role="tablist" aria-label="登录方式">
+          <button type="button" role="tab" :aria-selected="!smsMode" :class="{ active: !smsMode }"
+            @click="smsMode = false">密码登录</button>
+          <button type="button" role="tab" :aria-selected="smsMode" :class="{ active: smsMode }"
+            @click="smsMode = true">验证码登录</button>
         </div>
         <template v-if="registering">
-          <p class="muted">请向管理员领取邀请码，使用本人学号注册。</p>
           <label for="invite-code">邀请码</label>
           <el-input id="invite-code" v-model="inviteCode" size="large" :prefix-icon="Key" autocomplete="off"
             :disabled="pending" placeholder="请粘贴 32 位邀请码" clearable />
           <label for="student-no">学号</label>
           <el-input id="student-no" v-model="studentNo" size="large" :prefix-icon="Postcard" autocomplete="off"
             :disabled="pending" placeholder="请输入管理员登记的学号" clearable />
-          <label for="real-name">姓名</label>
+          <label for="real-name">姓名 <span class="label-hint">（用作登录账号，限 50 字内）</span></label>
           <el-input id="real-name" v-model="account" size="large" :prefix-icon="User" autocomplete="name"
-            :disabled="pending" placeholder="不能为空，最长 50 个字符" clearable />
+            :disabled="pending" placeholder="请输入真实姓名" clearable />
         </template>
         <template v-else-if="smsMode">
-          <p class="muted">验证码仅对已登记的手机号生效，不会自动注册新账号。</p>
+          <p class="sms-hint">验证码仅对已登记的手机号生效，不会自动注册新账号。</p>
           <label for="sms-mobile">手机号</label>
           <el-input id="sms-mobile" v-model="mobile" size="large" :prefix-icon="Iphone" autocomplete="tel"
             :disabled="pending" placeholder="请输入已登记的手机号" maxlength="11" clearable />
@@ -138,7 +151,7 @@ function register() {
           <div class="code-row">
             <el-input id="sms-code" v-model="smsCode" size="large" :prefix-icon="Message"
               autocomplete="one-time-code" :disabled="pending" placeholder="请输入 6 位验证码" maxlength="6" clearable />
-            <el-button :disabled="pending" @click="sendCode">获取验证码</el-button>
+            <el-button :disabled="pending" class="code-btn" @click="sendCode">获取验证码</el-button>
           </div>
         </template>
         <template v-else>
@@ -147,10 +160,12 @@ function register() {
             :disabled="pending" placeholder="请输入姓名、用户名或手机号" clearable />
         </template>
         <template v-if="registering || !smsMode">
-          <label for="password">密码</label>
+          <label for="password">
+            密码 <span v-if="registering" class="label-hint">（8–64 位，建议含字母与数字）</span>
+          </label>
           <el-input id="password" v-model="password" type="password" size="large" :prefix-icon="Lock"
             :disabled="pending" :autocomplete="registering ? 'new-password' : 'current-password'"
-            :placeholder="registering ? '8–64 个字符，最多 72 字节' : '请输入密码'" show-password />
+            :placeholder="registering ? '请设置登录密码' : '请输入密码'" show-password />
         </template>
         <template v-if="registering">
           <label for="confirmation">确认密码</label>
@@ -158,12 +173,13 @@ function register() {
             :disabled="pending" autocomplete="new-password" placeholder="请再次输入密码" show-password />
         </template>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <el-button type="primary" size="large" native-type="submit" :loading="pending">
-          {{ registering ? '注册' : '登录' }}
+        <el-button type="primary" size="large" native-type="submit" class="submit-btn" :loading="pending">
+          {{ registering ? '完成注册' : '进入平台' }}
         </el-button>
         <div class="links">
+          <span class="muted">{{ registering ? '已有激活账号？' : '首次入校同学？' }}</span>
           <router-link v-if="registering" to="/login">返回登录</router-link>
-          <router-link v-else to="/register">学生注册</router-link>
+          <router-link v-else to="/register">使用邀请码注册</router-link>
         </div>
       </form>
     </div>
@@ -173,60 +189,171 @@ function register() {
 <style scoped>
 .login {
   padding: 28px;
-  background: radial-gradient(ellipse at 20% 100%, #dcece9, transparent 70%), #f5f7f5;
+  background:
+    radial-gradient(circle at 12% 18%, #dceee7 0%, transparent 46%),
+    radial-gradient(circle at 88% 82%, #fce7db 0%, transparent 42%),
+    #f6f8f4;
 }
 .login-card {
-  width: min(960px, 100%);
+  width: min(1020px, 100%);
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  border: none;
-  box-shadow: 0 16px 60px #164b461a;
+  grid-template-columns: 1.06fr 1fr;
+  border: 1px solid #d9e5df;
+  border-radius: 26px;
+  box-shadow: 0 24px 64px -20px #123e3529;
   overflow: hidden;
   padding: 0;
+  background: #ffffff;
 }
 .campus {
-  min-height: 510px;
-  background: #d6ede9 url('../assets/campus.svg') center bottom / cover;
-  padding: 40px;
-}
-form { padding: 48px clamp(32px, 5vw, 68px); align-self: center; min-width: 0; }
-h1 { margin-bottom: 32px; }
-.mode-tabs {
+  position: relative;
+  min-height: 576px;
+  background-color: #dfeee8;
+  background-image: var(--hero-img);
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+  padding: 26px 28px;
   display: flex;
-  gap: 24px;
-  margin: -10px 0 24px;
-  border-bottom: 1px solid #e4e7e5;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.campus-head {
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 92%);
+  border: 1px solid rgb(255 255 255 / 90%);
+  box-shadow: 0 8px 20px -10px #123e3526;
+}
+.campus-tag {
+  color: #46605a;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  padding-left: 49px;
+}
+.campus-caption {
+  width: fit-content;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 88%);
+  color: #20413a;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  box-shadow: 0 4px 12px #123e351c;
+}
+
+form {
+  padding: 42px clamp(28px, 4.5vw, 56px);
+  align-self: center;
+  min-width: 0;
+}
+.form-head { margin-bottom: 22px; }
+h1 { margin-bottom: 6px; font-size: 26px; color: var(--ink); }
+.subtitle { color: var(--subtle); font-size: 14px; line-height: 1.5; }
+.label-hint { font-weight: 450; font-size: 12.5px; color: var(--subtle); }
+.sms-hint {
+  margin: 0 0 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--sage-soft);
+  color: #36524b;
+  font-size: 13px;
+}
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 18px;
+  background: #edf3f0;
+  border-radius: 12px;
 }
 .mode-tabs button {
   appearance: none;
   border: none;
-  background: none;
-  padding: 8px 2px 10px;
-  margin-bottom: -1px;
-  font-size: 15px;
-  color: #6b7280;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--subtle);
   cursor: pointer;
-  border-bottom: 2px solid transparent;
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
 }
 .mode-tabs button.active {
+  background: #ffffff;
   color: var(--el-color-primary);
-  border-bottom-color: var(--el-color-primary);
-  font-weight: 600;
+  font-weight: 650;
+  box-shadow: 0 2px 8px #123e3518;
 }
 .code-row { display: flex; gap: 10px; }
 .code-row .el-input { flex: 1; }
-.code-row .el-button { width: auto; margin-top: 0; height: 40px; padding: 0 18px; font-size: 14px; }
-.registering { padding-block: 28px; }
-.registering h1 { margin-bottom: 4px; }
-.registering label { margin: 12px 0 4px; }
-.registering .el-button { margin-top: 20px; }
-.el-button { width: 100%; margin-top: 30px; font-size: 16px; height: 44px; }
-.links { display: flex; justify-content: flex-end; margin-top: 18px; }
-@media (max-width: 760px) {
-  .login { padding: 16px; }
-  .login-card { grid-template-columns: minmax(0, 1fr); max-width: 440px; }
-  .campus { min-height: 136px; padding: 18px 24px; background-position: center 39%; }
-  form { padding: 28px 24px; }
-  h1 { margin-bottom: 18px; }
+.code-btn { width: auto; margin-top: 0; height: 40px; padding: 0 16px; font-size: 13.5px; border-radius: 10px; }
+.registering { padding-block: 26px; }
+.registering .form-head { margin-bottom: 12px; }
+.registering label { margin: 11px 0 5px; }
+.registering .submit-btn { margin-top: 20px; }
+.submit-btn {
+  width: 100%;
+  margin-top: 24px;
+  font-size: 15.5px;
+  font-weight: 650;
+  height: 44px;
+  border-radius: 12px;
+  --el-button-bg-color: #1d6f5d;
+  --el-button-border-color: #1d6f5d;
+  --el-button-hover-bg-color: #165b4c;
+  --el-button-hover-border-color: #165b4c;
+  --el-button-active-bg-color: #124b3e;
+  --el-button-active-border-color: #124b3e;
+}
+.links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 20px;
+  font-size: 14px;
+}
+.links a { font-weight: 650; color: var(--accent-deep); }
+
+form :deep(.el-input__wrapper) {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #d7e3dd inset;
+}
+form :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 2px var(--el-color-primary) inset;
+}
+
+@media (max-width: 820px) {
+  .login { padding: 14px; }
+  .login-card { grid-template-columns: minmax(0, 1fr); max-width: 460px; border-radius: 22px; }
+  /* 窄屏聚焦插画顶部建筑与树冠区域，保留校园画报质感且不裁切人物。 */
+  .campus {
+    min-height: 146px;
+    padding: 18px 20px;
+    background-image:
+      linear-gradient(180deg, rgb(255 255 255 / 45%) 0%, rgb(255 255 255 / 12%) 100%),
+      var(--hero-img);
+    background-position: center 14%;
+    background-size: cover;
+    border-bottom: 1px solid #dfeae4;
+  }
+  .campus-head {
+    padding: 8px 13px;
+    border-radius: 13px;
+  }
+  .campus-tag { padding-left: 40px; font-size: 12px; }
+  .campus-caption { display: none; }
+  form { padding: 24px 22px 26px; }
+  h1 { font-size: 23px; }
 }
 </style>

@@ -30,6 +30,10 @@
 
 ## 变更记录
 
+### 2026-12-17 门面 UI 升级与 Nanobanana 定制插画（活力校园实践社）
+
+按用户选定的「活力校园实践社」方向重点改造门面页面：使用 Nanobanana 生成 3 张同色系校园/实践/课程主题插画（`frontend/src/core/assets/campus-hero.jpg`、`practice-banner.jpg`、`course-banner.jpg`），并裁剪融合到纯白卡片槽位；升级 `frontend/src/core/style.css` 为鼠尾草绿（`#1d6f5d`）+ 暖珊瑚橙（`#ea6b35`）主题变量，支持 `prefers-reduced-motion`；改造 `frontend/src/core/pages/LoginPage.vue`（左栏校园主视觉与轻量品牌卡片、窄屏顶部聚焦建筑树冠不裁切人物、分段式密码/验证码登录切换与高对比主按钮）、`frontend/src/core/App.vue`（胶囊主导航、右侧服务状态入口与去重身份芯片）、`frontend/src/core/components/PlatformBrand.vue`、`frontend/src/core/pages/DashboardPage.vue`（行动引导横幅、学生精简学籍条+三项核心指标、管理员账号启用率真实比例条、双栏图文隔离的模块画报卡与 375px 适配）、`frontend/src/core/components/AwardProof.vue`（屏幕内荣誉证明卡与打印双线印章证书样式）及 `frontend/index.html` 主题色。功能逻辑、接口与其余列表页布局结构未改动。验证：最终改稿后在 `frontend` 执行 `npm run build` 通过（3.18s）；连接临时 `127.0.0.1:33769` 测试库拉起前后端并在内置浏览器完成桌面端 `1280x800` 与移动端 `375x812` 实机截图（两轮独立设计评审从 5.5/10 提升至 6.2/10 后再做一轮针对性修正并复截 5 张终稿图，均无控制台及网络报错）。尚未在浏览器中实测已发放证明的 `AwardProof` 证书卡片（当前测试库学生暂无已发证记录），也未针对 `OrgsPage`、`DirectoryPage`、`UsersPage` 与 `ModuleBoard` 做全站布局改版。
+
 ### 2026-12-17 同步新代码压缩包并保留乱码修复
 
 将 `Integrated-platform1-main.zip` 的新增改动合入当前仓库，同时保留此前已提交的启动纠偏与 `utf8mb4` 字符集修复：保留 `core/system/StoredTextRepair`、`StoredTextRepairTest`、各 SQL 脚本与 `application.yml` 中的 `SET NAMES utf8mb4` / `utf8mb4_0900_ai_ci`；合入手机号验证码登录（`AuthController`、`AuthInterceptor`、`AuthService`、`AuthFlowTest`、`docs/API_CONTRACT.md`、`frontend/src/core/api.js`、`LoginPage.vue`、`README.md`、`AGENTS.md` 正文登录说明）与新增文档 `一体化教学平台_需求分析+ER图+接口命名.docx`；按确认将 `application.yml` 默认数据源更新为 `127.0.0.1:3306/teaching`（`root`/`123456`，保留 `DB_*` 环境变量覆盖与 `SET NAMES utf8mb4`），并同步更新其余文件换行符及本地构建/IDE 缓存目录。验证：JDK 17 下在 `frontend` 执行 `npm run build` 通过；连接本机临时 `127.0.0.1:33769` MySQL 8 测试实例执行 `mvn -o -B -ntp -f backend/pom.xml test`，44 项测试全部通过（含验证码登录 2 项与 `StoredTextRepairTest` 1 项）。未在浏览器做端到端交互回归，未连接 3306 业务库运行应用。
