@@ -182,7 +182,7 @@ class PracticeImportService {
             return rows;
         } catch (ResponseStatusException expected) {
             throw expected;
-        } catch (IOException | org.apache.poi.openxml4j.exceptions.InvalidFormatException | RuntimeException invalid) {
+        } catch (IOException | RuntimeException invalid) {
             throw bad("文件不是有效的 XLSX 工作簿");
         }
     }

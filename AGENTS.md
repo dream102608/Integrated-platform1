@@ -30,6 +30,10 @@
 
 ## 变更记录
 
+### 2026-12-21 修复后端编译失败
+
+自动部署已能把代码送到服务器并进入 Docker 构建，Maven 编译报错：`QuestionBankService.java:[157,67] exception org.apache.poi.openxml4j.exceptions.InvalidFormatException is never thrown in body of corresponding try statement`。`WorkbookFactory.create(InputStream)` 只声明 `IOException` 和运行时异常，`InvalidFormatException` 不会在该 try 块抛出。移除 `QuestionBankService` 与 `PracticeImportService` 两处 catch 中的 `InvalidFormatException`，保留 `IOException | RuntimeException`。本地无 JDK 17/Maven，未编译，由下一次 Actions 构建验证。
+
 ### 2026-12-21 自动部署改为 runner 打包 bundle 经 SSH 传输
 
 GitHub Actions 日志显示 SSH 已连上服务器，失败发生在服务器 `git pull`：`RPC failed; curl 56 GnuTLS recv error (-110): The TLS connection was non-properly terminated.` / `fatal: expected flush after ref listing`，即 ECS 经 HTTPS 访问 GitHub 时 TLS 被中断，与 Secrets、SSH、部署脚本无关。将 `.github/workflows/deploy-production.yml` 改为先 `actions/checkout`（`fetch-depth: 0`），在 runner 上 `git bundle` 打包目标提交（服务器已有旧提交时用增量 bundle，否则全量），SCP 传至 `/tmp`（失败重试 3 次），在服务器 `git fetch` + `git merge --ff-only <sha>` 后再执行 `deploy/auto-deploy.sh`；服务器不再需要连 GitHub。同步更新 `deploy/README.md`。已用本地仓库验证 bundle 创建、fetch 与 fast-forward，并做 `bash -n` 语法检查；尚未重新推送触发 Actions 实测。
