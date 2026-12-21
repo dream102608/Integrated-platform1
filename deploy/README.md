@@ -2,7 +2,7 @@
 
 `.github/workflows/deploy-production.yml` 在代码推送或合并到 `main` 后触发，也可在 GitHub Actions 页面手动运行。PR #6 已经合并；添加工作流不会追溯触发旧提交。
 
-工作流通过 SSH 进入 `47.114.45.114`，在 `/opt/teaching-platform` 对 `main` 执行 fast-forward 更新，再调用 `deploy/auto-deploy.sh`。该脚本使用固定 Compose 项目名 `teaching-platform`，保留现有 MySQL 命名卷；识别旧库中 V001–V006 的表结构，避免重放已应用的建表脚本。后续 `backend/src/main/resources/db/**/V*.sql` 中的新迁移会在执行前备份 `teaching` 数据库，并写入 `platform_schema_migrations` 台账。容器重建后检查 `/api/system/health`。
+工作流先在 GitHub runner 上检出完整仓库，用 `git bundle` 打包目标提交，再通过 SCP 传到服务器 `/tmp`，在 `/opt/teaching-platform` 执行 `git fetch <bundle>` 与 `git merge --ff-only <sha>`，随后调用 `deploy/auto-deploy.sh`；服务器自身不需要访问 GitHub（避免 HTTPS 拉取时出现 `RPC failed; curl 56 GnuTLS recv error` / `expected flush after ref listing`）。服务器已有旧提交时只传增量 bundle，首次或无法增量时传完整 bundle，传输失败自动重试 3 次。该脚本使用固定 Compose 项目名 `teaching-platform`，保留现有 MySQL 命名卷；识别旧库中 V001–V006 的表结构，避免重放已应用的建表脚本。后续 `backend/src/main/resources/db/**/V*.sql` 中的新迁移会在执行前备份 `teaching` 数据库，并写入 `platform_schema_migrations` 台账。容器重建后检查 `/api/system/health`。
 
 ## 配置 GitHub Actions Secrets
 

@@ -30,6 +30,10 @@
 
 ## 变更记录
 
+### 2026-12-21 自动部署改为 runner 打包 bundle 经 SSH 传输
+
+GitHub Actions 日志显示 SSH 已连上服务器，失败发生在服务器 `git pull`：`RPC failed; curl 56 GnuTLS recv error (-110): The TLS connection was non-properly terminated.` / `fatal: expected flush after ref listing`，即 ECS 经 HTTPS 访问 GitHub 时 TLS 被中断，与 Secrets、SSH、部署脚本无关。将 `.github/workflows/deploy-production.yml` 改为先 `actions/checkout`（`fetch-depth: 0`），在 runner 上 `git bundle` 打包目标提交（服务器已有旧提交时用增量 bundle，否则全量），SCP 传至 `/tmp`（失败重试 3 次），在服务器 `git fetch` + `git merge --ff-only <sha>` 后再执行 `deploy/auto-deploy.sh`；服务器不再需要连 GitHub。同步更新 `deploy/README.md`。已用本地仓库验证 bundle 创建、fetch 与 fast-forward，并做 `bash -n` 语法检查；尚未重新推送触发 Actions 实测。
+
 ### 2026-12-21 教学资源扩展第一阶段
 
 补齐可选资源模块的后端控制器、文件访问策略和前端管理/浏览页面。资源支持草稿编辑、附件上传、审核及站内消息、按组织范围检索、PDF/PNG/JPEG 授权预览、附件下载、收藏、评分、已审核课程关联和预览/下载统计；V013 接入本地启动、Compose、自动部署基线识别和文档。修正资源单条查询的用户参数和待审统计的 MyBatis 动态 SQL；限制只有已发布资源可收藏或评价。还核对了实践导入和题库导入的组织授权，修正 Excel 题库选项中间空白导致答案位次错移的问题。涉及 `backend/src/main/java/edu/platform/core/file/`、`backend/src/main/java/edu/platform/modules/`、`backend/src/main/resources/db/`、`frontend/src/modules/`、`frontend/src/core/`、`start.bat`、`docker-compose.yml`、`deploy/auto-deploy.sh`、README 与接口文档。`git diff --check` 和 `frontend` 的 `npm run build` 通过；本机未找到 Maven/JDK 17，未能编译后端。未运行测试、未应用迁移。代码和文档均保留在工作区，由用户自行分阶段提交；未推送或部署。
