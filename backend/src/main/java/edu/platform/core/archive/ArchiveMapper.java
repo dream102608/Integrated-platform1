@@ -46,7 +46,7 @@ interface ArchiveMapper {
     @Select("<script>SELECT u.id,u.real_name,u.student_no,u.school_status,u.org_id,c.org_name AS class_name," +
             "COALESCE(co.org_name,'') AS college_name,COALESCE(sc.org_name,'') AS school_name," +
             "(SELECT COALESCE(SUM(a.hours),0) FROM practice_award a JOIN practice_participant p ON p.id=a.participant_id WHERE p.student_id=u.id) AS practice_hours," +
-            "(SELECT COALESCE(SUM(e.hours),0) FROM practice_external_hours e WHERE e.student_id=u.id AND e.status='ACTIVE') AS external_hours," +
+            "(SELECT COALESCE(SUM(e.hours),0) FROM practice_external_hours e WHERE e.student_id=u.id AND e.status='ACTIVE' AND e.approval_status='APPROVED') AS external_hours," +
             "(SELECT COALESCE(SUM(ca.hours),0) FROM course_award ca JOIN course_enrollment ce ON ce.id=ca.enrollment_id WHERE ce.student_id=u.id AND ca.revoked_at IS NULL) AS course_hours," +
             "(SELECT COUNT(*) FROM practice_award a JOIN practice_participant p ON p.id=a.participant_id WHERE p.student_id=u.id) AS practice_count," +
             "(SELECT COUNT(*) FROM course_award ca JOIN course_enrollment ce ON ce.id=ca.enrollment_id WHERE ce.student_id=u.id AND ca.revoked_at IS NULL) AS course_count " +
@@ -75,7 +75,7 @@ interface ArchiveMapper {
 
     @Select("""
             SELECT id,activity_name,external_source,hours,completed_at
-            FROM practice_external_hours WHERE student_id=#{student} AND status='ACTIVE'
+            FROM practice_external_hours WHERE student_id=#{student} AND status='ACTIVE' AND approval_status='APPROVED'
             ORDER BY completed_at DESC,id DESC
             """)
     List<ExternalRecord> externalRecords(long student);

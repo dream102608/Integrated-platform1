@@ -28,6 +28,15 @@ class QuestionBankController {
         return ApiResult.ok(service.list(actor, courseId));
     }
 
+    @GetMapping("/manage")
+    ApiResult<List<QuestionBankMapper.BankQuestion>> manage(@RequestAttribute(Access.ATTRIBUTE) Access actor,
+                                                             @RequestParam(required = false) String type,
+                                                             @RequestParam(required = false) String difficulty,
+                                                             @RequestParam(required = false) String status,
+                                                             @RequestParam(required = false) String keyword) {
+        return ApiResult.ok(service.manage(actor, type, difficulty, status, keyword));
+    }
+
     @PostMapping
     ApiResult<Void> create(@RequestAttribute(Access.ATTRIBUTE) Access actor,
                            @Valid @RequestBody QuestionBankService.Input input) {
@@ -45,6 +54,12 @@ class QuestionBankController {
     @PutMapping("/{id}/disable")
     ApiResult<Void> disable(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id) {
         service.disable(actor, id);
+        return ApiResult.ok(null);
+    }
+
+    @PutMapping("/{id}/enable")
+    ApiResult<Void> enable(@RequestAttribute(Access.ATTRIBUTE) Access actor, @PathVariable long id) {
+        service.enable(actor, id);
         return ApiResult.ok(null);
     }
 

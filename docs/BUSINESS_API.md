@@ -24,6 +24,18 @@
 - V011 新增 `practice_import_batch`、`practice_import_row`、`practice_external_hours`；导入原始文件作为 `PRACTICE_IMPORT` 附件保存，下载仅允许有批次组织授权的管理员。验收：重复来源编号、未知/跨范围/离校学号和错误日期均逐行返回原因；有效行进入学生个人有效时长。
 - V003：`practice_project` 一对多 `practice_participant`，每项目每人唯一；`practice_submission` 按轮次保留，`practice_award` 以参与编号为主键，合并有效时长与证书。V008 增加项目组织开放范围，V009 固定报名时组织。验收：审批隔离、重复报名、补交、附件越权下载拒绝、归档冻结、跨组织参与数据隔离、学生档案与证明。
 
+### B2 · 公益实践第二批增强（V015）
+
+- 项目创建/编辑 `Input` 增加可选字段：`leaderId`（负责人，须为在职教师或管理员）、`requirement`（完成要求，≤1000 字）、`allowedTypes`（允许的材料类型数组，取值 PNG/JPEG/PDF/DOCX/XLSX，为空不限）、`issueCertificate`（是否发放证书，默认 true）、`unitIds`（额外参与单位组织 ID 数组，可跨学院/学校）。项目列表返回 `leaderId,leaderName,requirement,allowedTypes,issueCertificate,units,records,outcomes,timeline,attachments`。
+- 项目状态扩展 `CANCELLED`（已取消）、`TERMINATED`（已终止）：`POST /api/practice/projects/{id}/cancel`、`POST /api/practice/projects/{id}/terminate`，请求体 `{reason}`，写入时间线并审计。
+- 项目附件：`POST /api/practice/projects/{id}/attachments`（multipart，重复 `attachments`，最多 5 个、总计 ≤25 MB，业务类型 `PRACTICE_PROJECT`）；创建人、负责人、授权管理员可上传，学生按项目可见范围下载。
+- 活动签到二维码：`POST /api/practice/projects/{id}/checkin-code` 返回 `{code,expiresAt,url}`；`GET /api/practice/projects/{id}/qrcode` 返回 PNG 二维码（编码 `/practice?checkinCode=<code>`）。学生登录后 `POST /api/practice/checkin-by-code`（`{code}`）完成签到，须在活动时间内且已报名未签到。
+- 过程记录：`POST /api/practice/projects/{id}/records`（multipart：`title,content,recordedAt?` 与可选 `attachments`，业务类型 `PRACTICE_RECORD`），项目归档/取消/终止后停止新增；学生随项目详情查看。
+- 正式成果：`POST /api/practice/projects/{id}/outcomes`（multipart：`title,category,summary` 与可选 `attachments`，业务类型 `PRACTICE_OUTCOME`）；`POST /api/practice/projects/{id}/outcomes/{outcomeId}/review`（`{approved,reason}`，提交人不得自审）；`POST .../outcomes/{outcomeId}/archive`（仅 APPROVED 可归档）。成果展示中心：`GET /api/practice/outcomes?keyword=&collegeOrgId=` 仅返回已发布/已归档项目下 APPROVED/ARCHIVED 的成果及附件；`GET /api/practice/outcomes/colleges` 返回可筛选学院。
+- 线下公益时长与独立审核：`GET /api/practice/hour-records?status=&keyword=`、`POST /api/practice/hour-records`（`{studentNo,activityName,hours,completedAt}`，状态 PENDING）、`POST /api/practice/hour-records/{id}/review`（`{approved,reason}`，通过后才计入档案/统计/工作台，并发送站内消息）。`practice_external_hours` 增加 `entry_type,approval_status,submitted_by,reviewed_by,reviewed_at,review_reason`；`practice_import_batch` 增加 `batch_type,batch_status`。
+- Excel 导入增强：`POST /api/practice/import-batches` 增加可选 `type=EXTERNAL|OFFLINE` 与 `overwrite=true|false`；线下模板 `GET /api/practice/offline-template`（列：学号、活动名称、时长(小时)、完成时间）。按学号+活动名称+完成时间联合判重；`overwrite=true` 覆盖已有记录；线下导入默认待审核。`POST /api/practice/import-batches/{id}/revoke` 撤回批次并撤销该批次全部有效记录，累计时长由查询实时重算。
+- 证书开关关闭时，成果审核通过仍登记 `practice_award.hours`，但 `certificate_no` 为空；证书列表与详情自动排除无编号记录。
+
 ## C · 在线课程（负责人 C）
 
 教师或管理员按授权班级建课；管理员不能审核本人创建的课程。审核通过后由平台或本校管理员开放给课程所属学校。
@@ -42,6 +54,17 @@
 - `POST /api/course/question-bank/import`：multipart `file` 为 XLSX，`ownerOrgId`、`courseId` 可选且最多一个；两项都省略表示公共题库，仅平台管理员可用。表头固定为 `题型、题干、选项A、选项B、选项C、选项D、正确答案、默认分值`，最多 500 行；支持 SINGLE、MULTIPLE、BOOLEAN、TEXT，逐行校验、按题型和题干去重并返回错误行。课程编辑时可将公共、组织或当前课程题库题目加入固定试卷，作为课程试题副本。
 - `POST /api/course/courses/{id}/attempts/{attemptId}/withdraw`：范围内管理员提交 `{reason}` 撤回最新一次已发布成绩；保留原答卷、成绩和发放历史，同时作废对应时长与证书。学生可重考，旧答卷不可直接再发布。
 - V004：`course` 一对多 `course_lesson`、`course_question`、`course_enrollment`；每选课记录关联各课时 `course_progress` 和多次 `course_attempt`；`course_award` 关联答卷。V005 为成绩和发放记录增加撤回字段，同一选课最多一条有效发放。V007 为课时增加可选资料链接，V012 增加公共和组织题库。验收：驳回、学校隔离、断点与必修门槛、客观和人工分数、失败重考、重复提交和发放、撤回重考。
+
+### C2 · 在线课程第三批增强（V016）
+
+- 课程信息扩展：`Input` 增加可选字段 `coverUrl`（HTTP/HTTPS 封面图）、`category`、`teacherName`、`institution`、`leaderName`、`rules`、`recommended`。课程返回增加 `coverUrl,category,teacherName,institution,leaderName,rules,recommended,version,schools`。列表支持前端按分类/教师/机构筛选，学生按“未选课/学习中/待出分/已结课”筛选，教师按课程状态筛选。
+- 课时顺序：编辑时提交的 lessons 顺序即发布顺序，课程编辑页提供上移/下移；`POST /api/course/courses/check-video`（`{url}`，仅教师及管理员）对视频地址发出 HEAD/GET Range 探测并返回 `{reachable,status,contentType,message}`。
+- 多学校分别开放：`POST /api/course/courses/{id}/open` 将课程开放给原开课学校并写入 `course_school`；平台管理员可 `PUT /api/course/courses/{id}/schools`（`{schoolIds:[...]}`）增减开放学校（原开课学校不可移除）；`GET /api/course/courses/schools` 返回启用学校列表。学生选课与列表可见性按原校或 `course_school` 判断，开放后分别向各校在校学生生效。
+- 课程版本：`POST /api/course/courses/{id}/new-version` 由创建人对 PUBLISHED/OPEN 课程复制出 DRAFT 新版本（`version+1`），复制课时与试题；旧版本及既有选课、进度、成绩保留不变。
+- 题库扩展：`questionBank` 题目增加 `explanation,difficulty(EASY/MEDIUM/HARD),tags,knowledge,status,ownerName,courseTitle`。`GET /api/course/question-bank/manage?type=&difficulty=&status=&keyword=` 返回公共题库、授权组织题库及本人课程题库（含已停用）；`PUT /api/course/question-bank/{id}/enable` 重新启用；停用与启用仍限创建人。Excel 模板在原 8 列后新增可选列 `题目解析、难度、标签、知识点`，导入结果 `errors:[{rowNo,message}]` 用于逐行展示。
+- 评分先保存后发布：`POST /api/course/courses/{id}/attempts/{attemptId}/save`（`{items:[{questionId,score}],reason?}`）为每道主观题逐题评分并保存草稿，不改 `published_at`、不发时长；`GET .../attempts/{attemptId}/items` 返回逐题得分，`GET .../attempts/{attemptId}/changes` 返回评分/修改记录 `[{id,actorName,beforeScore,afterScore,reason,createdAt}]`。`POST .../publish` 的 `manualScore` 改为可选：未传时使用已保存评分；发布时若总分与已保存不同也会记录修改。
+- 站内消息：学生完成全部必修课时后发送“已满足考试条件”；成绩发布且及格时额外发送“证书已生成”，包含证书编号。
+- V016 新增 `course_school`、`course_attempt_item`、`course_score_change`，为 `course`、`course_question_bank`、`course_attempt` 增加相应字段；前端新增 `/question-bank` 题库管理页。
 
 所有关键动作在同一事务写 `sys_audit_log`。档案中的证书支持通过浏览器打印或另存 PDF。导出时重新查询权限范围内的列表，仅下载当前筛选结果中有效的时长与证书明细（CSV）。
 

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
@@ -10,6 +10,7 @@ import ReviewButtons from './ReviewButtons.vue'
 // 公共外壳只提供列表、班级选择、草稿和审核操作。各方向通过插槽提供独立业务表单和详情。
 const props = defineProps({
   title: String, noun: String, endpoint: String, draft: Function, records: Function, summary: Function,
+  filterFn: Function, hoursLabel: { type: String, default: '公益时长（小时）' },
 })
 const { run, pending, error } = useAction()
 const route = useRoute()
@@ -26,9 +27,14 @@ const keyword = ref('')
 const mine = ref(false)
 const statuses = {
   DRAFT: '草稿', PENDING: '待审批', REJECTED: '已驳回', PUBLISHED: '已发布', OPEN: '已开放', ARCHIVED: '已归档',
+  CANCELLED: '已取消', TERMINATED: '已终止',
 }
 const filtered = computed(() => items.value.filter(item =>
-  (!mine.value || props.records(item).length) && item.title.includes(keyword.value.trim())))
+  (!mine.value || props.records(item).length) && item.title.includes(keyword.value.trim())
+  && (!props.filterFn || props.filterFn(item))))
+watch(filtered, list => {
+  if (list.length && !list.some(item => item.id === selectedId.value)) selectedId.value = list[0].id
+})
 const awards = computed(() => items.value.flatMap(props.records).filter(row => row.certificateNo))
 const total = computed(() => Number(awards.value.reduce((sum, item) => sum + Number(item.awardedHours), 0).toFixed(2)))
 
@@ -155,7 +161,7 @@ function exportAwards() {
           </select>
         </label>
         <label>{{ noun }}名称<input class="field" v-model.trim="form.title" required maxlength="100" /></label>
-        <label>公益时长（小时）<input class="field" v-model.number="form.hours" type="number" min="0.01"
+        <label>{{ hoursLabel }}<input class="field" v-model.number="form.hours" type="number" min="0.01"
           max="9999.99" step="0.01" required /></label>
       </div>
       <label>{{ noun }}说明<textarea class="field" v-model.trim="form.description" required maxlength="2000" /></label>
@@ -170,6 +176,7 @@ function exportAwards() {
         <el-input v-model="keyword" :placeholder="`搜索${noun}名称`" :aria-label="`搜索${noun}`"
           clearable :disabled="pending" @input="filter" />
         <label v-if="student"><input type="checkbox" v-model="mine" :disabled="pending" @change="filter" /> 只看我参加的</label>
+        <slot name="filters" :filter="filter" :pending="pending" />
         <p v-if="!filtered.length" class="empty">{{ pending ? '正在加载…' : `暂无匹配的${noun}` }}</p>
         <button v-for="item in filtered" :key="item.id" class="module-tab" :class="{ selected: item.id === selectedId }"
           :disabled="pending" @click="selectedId = item.id; error = ''">
@@ -182,9 +189,11 @@ function exportAwards() {
           <h2>{{ current.title }}</h2>
           <span class="badge">{{ statuses[current.status] }}</span>
         </div>
-        <p class="muted">{{ current.className }} · 开放范围：{{ current.scopeOrgName || current.className }} · {{ current.hours }} 小时</p>
+        <slot name="meta" :item="current">
+          <p class="muted">{{ current.className }} · 开放范围：{{ current.scopeOrgName || current.className }} · {{ current.hours }} 小时</p>
+        </slot>
         <p class="module-copy">{{ current.description }}</p>
-        <p v-if="current.reason" class="notice">驳回原因：{{ current.reason }}</p>
+        <p v-if="current.reason" class="notice">原因：{{ current.reason }}</p>
         <div v-if="!student && owner && ['DRAFT', 'REJECTED'].includes(current.status)" class="module-buttons">
           <el-button :disabled="pending" @click="start(current)">编辑</el-button>
           <el-button type="primary" :disabled="pending" @click="act('submit-review')">提交审批</el-button>

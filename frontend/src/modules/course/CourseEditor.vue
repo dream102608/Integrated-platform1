@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { courseQuestionBank } from '../../core/api'
+import { courseQuestionBank, http } from '../../core/api'
 import { activeGrant } from '../../core/session'
 
 const props = defineProps({ form: Object, courseId: Number })
@@ -67,6 +67,21 @@ function addLesson() {
   const lessons = props.form.lessons
   lessons.push({ chapter: lessons.at(-1).chapter, title: '', url: '', materialUrl: '', duration: null, required: true })
 }
+function moveLesson(index, delta) {
+  const lessons = props.form.lessons
+  const target = index + delta
+  if (target < 0 || target >= lessons.length) return
+  const [lesson] = lessons.splice(index, 1)
+  lessons.splice(target, 0, lesson)
+}
+async function checkVideo(lesson) {
+  if (!lesson.url) return ElMessage.warning('请先填写视频地址')
+  try {
+    const result = await http.post('/course/courses/check-video', { url: lesson.url })
+    if (result.reachable) ElMessage.success(`${result.message}（HTTP ${result.status}${result.contentType ? '，' + result.contentType : ''}）`)
+    else ElMessage.warning(result.message)
+  } catch (error) { ElMessage.error(error.message) }
+}
 function addQuestion() {
   props.form.questions.push({ type: 'SINGLE', prompt: '', options: ['', ''], answer: '', points: null })
 }
@@ -77,15 +92,33 @@ function changeType(q) {
 </script>
 
 <template>
+  <h2>课程信息</h2>
+  <div class="module-fields">
+    <label>课程分类<input class="field" maxlength="50" v-model.trim="form.category" placeholder="例如：思想政治、专业技能" /></label>
+    <label>授课教师<input class="field" maxlength="100" v-model.trim="form.teacherName" /></label>
+    <label>授课机构<input class="field" maxlength="100" v-model.trim="form.institution" /></label>
+    <label>课程负责人<input class="field" maxlength="100" v-model.trim="form.leaderName" /></label>
+  </div>
+  <label>课程封面图片地址（可选，HTTP/HTTPS）
+    <input class="field" type="url" maxlength="1024" v-model.trim="form.coverUrl" placeholder="https://" />
+  </label>
+  <label>课程规则（可选）<textarea class="field" maxlength="1000" v-model.trim="form.rules"
+    placeholder="例如：需完成全部必修课时后参加结课考试，60 分及格。" /></label>
+  <label><input type="checkbox" v-model="form.recommended" /> 设为推荐课程</label>
   <div class="heading">
     <h2>章节与课时</h2>
     <el-button :disabled="form.lessons.length >= 50" @click="addLesson">添加课时</el-button>
   </div>
-  <p class="muted">按下列顺序发布。填写浏览器可播放的视频直链和实际秒数，至少设置一个必修课时。</p>
+  <p class="muted">按下列顺序发布，可调整顺序。填写浏览器可播放的视频直链和实际秒数，至少设置一个必修课时。</p>
   <section v-for="(lesson, i) in form.lessons" :key="i" class="module-block">
     <div class="heading">
       <strong>课时 {{ i + 1 }}</strong>
-      <el-button link type="danger" :disabled="form.lessons.length === 1" @click="form.lessons.splice(i, 1)">移除课时</el-button>
+      <span class="module-buttons">
+        <el-button link :disabled="i === 0" @click="moveLesson(i, -1)">上移</el-button>
+        <el-button link :disabled="i === form.lessons.length - 1" @click="moveLesson(i, 1)">下移</el-button>
+        <el-button link @click="checkVideo(lesson)">检查视频</el-button>
+        <el-button link type="danger" :disabled="form.lessons.length === 1" @click="form.lessons.splice(i, 1)">移除课时</el-button>
+      </span>
     </div>
     <div class="module-fields">
       <label>章节<input class="field" required maxlength="100" v-model.trim="lesson.chapter" /></label>

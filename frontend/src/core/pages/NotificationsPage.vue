@@ -36,7 +36,9 @@ function open(item) {
   const target = item.bizType === 'PROJECT' ? { path: '/practice', query }
     : item.bizType === 'COURSE' ? { path: '/course', query }
       : item.bizType === 'RESOURCE' ? { path: '/resources', query }
-        : null
+        : item.bizType === 'ARCHIVE' ? { path: '/archive' }
+          : item.bizType === 'CERTIFICATE' ? { path: '/certificates' }
+            : null
   if (!item.readAt) markRead(item)
   if (target) router.push(target)
 }
@@ -66,7 +68,7 @@ function open(item) {
         <time class="muted">{{ item.createdAt?.replace('T', ' ') }}</time>
       </div>
       <div class="module-buttons">
-        <el-button v-if="['PROJECT', 'COURSE', 'RESOURCE'].includes(item.bizType)" text @click="open(item)">查看业务</el-button>
+        <el-button v-if="['PROJECT', 'COURSE', 'RESOURCE', 'ARCHIVE', 'CERTIFICATE'].includes(item.bizType)" text @click="open(item)">查看业务</el-button>
         <el-button v-if="!item.readAt" text :disabled="pending" @click="markRead(item)">标为已读</el-button>
       </div>
     </article>

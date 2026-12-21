@@ -33,7 +33,7 @@ interface StatsMapper {
     AwardStats awardStats(@Param("ids") List<Long> ids);
 
     @Select("<script>SELECT COALESCE(SUM(e.hours),0) FROM practice_external_hours e " +
-            "JOIN sys_user u ON u.id=e.student_id WHERE e.status='ACTIVE' AND u.org_id IN " +
+            "JOIN sys_user u ON u.id=e.student_id WHERE e.status='ACTIVE' AND e.approval_status='APPROVED' AND u.org_id IN " +
             "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
     BigDecimal externalHours(@Param("ids") List<Long> ids);
 

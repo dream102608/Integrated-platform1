@@ -29,7 +29,7 @@ interface CertificateMapper {
             """;
 
     String FILTER = """
-            WHERE 1=1
+            WHERE cert.certificate_no IS NOT NULL
             <choose>
               <when test="selfId != null">AND cert.student_id=#{selfId}</when>
               <otherwise>AND cert.org_id IN

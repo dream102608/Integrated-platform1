@@ -26,6 +26,7 @@ const router = createRouter({
     { path: '/archive', name: 'archive', component: () => import('./pages/ArchivePage.vue'), meta: { title: '公益档案' } },
     { path: '/stats', name: 'stats', component: () => import('./pages/StatsPage.vue'), meta: { title: '统计分析' } },
     { path: '/certificates', name: 'certificates', component: () => import('./pages/CertificatesPage.vue'), meta: { title: '证书管理' } },
+    { path: '/practice-outcomes', name: 'practice-outcomes', component: () => import('./pages/OutcomesPage.vue'), meta: { title: '成果展示中心' } },
     ...moduleRoutes,
     { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
   ],
@@ -74,6 +75,10 @@ router.beforeEach(async to => {
   if (to.name === 'stats' && activeGrant.value?.roleCode === 'STUDENT') {
     ElMessage.warning('学生身份请查看本人公益档案')
     return '/archive'
+  }
+  if (to.name === 'question-bank' && activeGrant.value?.roleCode === 'STUDENT') {
+    ElMessage.warning('当前身份不能维护题库')
+    return '/course'
   }
 })
 
