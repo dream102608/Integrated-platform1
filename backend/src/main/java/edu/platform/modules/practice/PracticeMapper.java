@@ -12,7 +12,7 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 interface PracticeMapper {
     record Project(long id, long classId, String className, long scopeOrgId, String scopeOrgName,
-                   long creatorId, String title, String description, BigDecimal hours,
+                   long creatorId, String title, String description, String mode, BigDecimal hours,
                    LocalDateTime startsAt, LocalDateTime endsAt, String status, String reason) {}
     record Participant(long id, long projectId, long studentId, String studentName, String status,
                        LocalDateTime createdAt, LocalDateTime checkedAt, Long submissionId, String content,
@@ -23,7 +23,7 @@ interface PracticeMapper {
     String PROJECT = """
             SELECT p.id,p.class_id,c.org_name,COALESCE(p.scope_org_id,p.class_id) AS scope_org_id,
                    s.org_name AS scope_org_name,
-                   p.creator_id,p.title,p.description,p.hours,
+                   p.creator_id,p.title,p.description,p.mode,p.hours,
                    p.starts_at,p.ends_at,p.status,p.reason
             FROM practice_project p JOIN sys_org c ON c.id=p.class_id
             JOIN sys_org s ON s.id=COALESCE(p.scope_org_id,p.class_id)
@@ -66,7 +66,7 @@ interface PracticeMapper {
     @Select("""
             SELECT COUNT(CASE WHEN u.school_status='IN_SCHOOL' AND p.status='PUBLISHED'
                        AND (t.status IN ('CHECKED','REJECTED') OR
-                            (t.status='SIGNED' AND p.starts_at <= #{now} AND p.ends_at > #{now}))
+                            (t.status='SIGNED' AND (p.mode='ONLINE' OR (p.starts_at <= #{now} AND p.ends_at > #{now}))))
                        THEN 1 END),
                    COALESCE(SUM(a.hours),0), COUNT(a.participant_id)
             FROM practice_participant t
@@ -143,20 +143,20 @@ interface PracticeMapper {
     Project lock(long id);
 
     @Insert("""
-            INSERT INTO practice_project(class_id,scope_org_id,creator_id,title,description,hours,starts_at,ends_at)
-            VALUES(#{p.classId},#{scopeOrgId},#{creator},#{p.title},#{p.description},#{p.hours},#{p.startsAt},#{p.endsAt})
+            INSERT INTO practice_project(class_id,scope_org_id,creator_id,title,description,mode,hours,starts_at,ends_at)
+            VALUES(#{p.classId},#{scopeOrgId},#{creator},#{p.title},#{p.description},#{mode},#{p.hours},#{p.startsAt},#{p.endsAt})
             """)
-    void create(PracticeService.Input p, long scopeOrgId, long creator);
+    void create(PracticeService.Input p, long scopeOrgId, long creator, String mode);
 
     // 只在新增后、同一事务和连接内使用。
     @Select("SELECT LAST_INSERT_ID()")
     long insertedId();
 
     @Update("""
-            UPDATE practice_project SET scope_org_id=#{scopeOrgId},title=#{p.title},description=#{p.description},hours=#{p.hours},
-                starts_at=#{p.startsAt},ends_at=#{p.endsAt},status='DRAFT',reason=NULL WHERE id=#{id}
+            UPDATE practice_project SET scope_org_id=#{scopeOrgId},title=#{p.title},description=#{p.description},mode=#{mode},
+                hours=#{p.hours},starts_at=#{p.startsAt},ends_at=#{p.endsAt},status='DRAFT',reason=NULL WHERE id=#{id}
             """)
-    void update(long id, PracticeService.Input p, long scopeOrgId);
+    void update(long id, PracticeService.Input p, long scopeOrgId, String mode);
 
     @Update("UPDATE practice_project SET status=#{status},reason=#{reason} WHERE id=#{id}")
     void transition(long id, String status, String reason);

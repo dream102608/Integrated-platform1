@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { activeGrant, canManageDirectory, identity, useAction } from '../session'
@@ -11,6 +12,7 @@ const props = defineProps({
   title: String, noun: String, endpoint: String, draft: Function, records: Function, summary: Function,
 })
 const { run, pending, error } = useAction()
+const route = useRoute()
 const student = computed(() => activeGrant.value?.roleCode === 'STUDENT')
 const items = ref([])
 const classes = ref([])
@@ -33,6 +35,9 @@ const total = computed(() => Number(awards.value.reduce((sum, item) => sum + Num
 async function reload(id = selectedId.value) {
   const data = await http.get(props.endpoint)
   items.value = data
+  // 站内消息通过 projectId / courseId 直达对应业务详情。
+  const deepId = Number(route.query.projectId || route.query.courseId || 0)
+  if (!data.some(item => item.id === id) && data.some(item => item.id === deepId)) id = deepId
   selectedId.value = data.some(item => item.id === id) ? id : filtered.value[0]?.id
 }
 

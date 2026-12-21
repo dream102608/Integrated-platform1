@@ -10,7 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 /** 单条新增、导入和编辑共用相同的数据规范与角色边界。 */
 final class DirectoryRules {
     private static final Set<String> PLATFORM_TARGETS =
-            Set.of("SCHOOL_ADMIN", "COLLEGE_ADMIN", "TEACHER", "STUDENT");
+            Set.of("PLATFORM_ADMIN", "SCHOOL_ADMIN", "COLLEGE_ADMIN", "TEACHER", "STUDENT");
     private static final Set<String> SCHOOL_TARGETS = Set.of("COLLEGE_ADMIN", "TEACHER", "STUDENT");
     private static final Set<String> COLLEGE_TARGETS = Set.of("TEACHER", "STUDENT");
 
@@ -34,6 +34,7 @@ final class DirectoryRules {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前身份不能创建该角色");
         }
         return switch (roleCode) {
+            case "PLATFORM_ADMIN" -> "PLATFORM";
             case "SCHOOL_ADMIN" -> "SCHOOL";
             case "COLLEGE_ADMIN" -> "COLLEGE";
             default -> "CLASS";

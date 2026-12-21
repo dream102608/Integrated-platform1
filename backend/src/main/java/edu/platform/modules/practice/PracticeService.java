@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 class PracticeService implements ModuleEntry {
     record Input(@Positive long classId, Long scopeOrgId, @NotBlank @Size(max=100) String title,
                  @NotBlank @Size(max=2000) String description,
+                 @Pattern(regexp = "OFFLINE|ONLINE") String mode,
                  @NotNull @Positive @Digits(integer=4, fraction=2) BigDecimal hours,
                  @NotNull LocalDateTime startsAt, @NotNull LocalDateTime endsAt) {}
     record SubmissionView(long id, String originalName, long fileSize, LocalDateTime createdAt) {}
@@ -92,14 +93,15 @@ class PracticeService implements ModuleEntry {
         if (!input.endsAt().withNano(0).isAfter(input.startsAt().withNano(0))) {
             throw bad("结束时间必须晚于开始时间");
         }
+        String mode = input.mode() == null || input.mode().isBlank() ? "OFFLINE" : input.mode();
         if (id == null) {
-            mapper.create(input, range, actor.userId());
+            mapper.create(input, range, actor.userId(), mode);
             id = mapper.insertedId();
         } else {
             Project p = required(mapper.lock(id));
             allow(p.classId() == input.classId() && p.creatorId() == actor.userId());
             editable(p);
-            mapper.update(id, input, range);
+            mapper.update(id, input, range, mode);
         }
         access.audit(actor, "PRACTICE_SAVED", "PROJECT", id, range);
         return new Created(id);
@@ -171,6 +173,7 @@ class PracticeService implements ModuleEntry {
         Project p = target == null ? available(actor, id) : managed(actor, id);
         long studentId = target == null ? actor.userId() : target;
         check("PUBLISHED".equals(p.status()), "仅已发布项目可签到");
+        check(!"ONLINE".equals(p.mode()), "线上项目无需签到，报名后直接提交成果");
         var now = LocalDateTime.now();
         check(!now.isBefore(p.startsAt()), "活动尚未开始");
         if (target == null) check(now.isBefore(p.endsAt()), "活动已结束，请联系教师补录");
@@ -189,7 +192,9 @@ class PracticeService implements ModuleEntry {
     void submitResult(Access actor, long id, String content, List<MultipartFile> attachments) {
         Project p = available(actor, id);
         var entry = required(mapper.entry(id, actor.userId()));
-        check("CHECKED".equals(entry.status()) || "REJECTED".equals(entry.status()), "请先签到，或等待审核结果");
+        boolean onlineReady = "ONLINE".equals(p.mode()) && "SIGNED".equals(entry.status());
+        check("CHECKED".equals(entry.status()) || "REJECTED".equals(entry.status()) || onlineReady,
+                "ONLINE".equals(p.mode()) ? "当前报名状态不能提交成果，或正在等待审核" : "请先签到，或等待审核结果");
         if (attachments == null) attachments = List.of();
         if (attachments.size() > 5) throw bad("每次成果最多上传 5 个附件");
         if (attachments.stream().filter(java.util.Objects::nonNull).mapToLong(MultipartFile::getSize).sum()

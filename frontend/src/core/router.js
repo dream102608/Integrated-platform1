@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { canManageDirectory, canManageUsers, identity, restoreSession, syncOtherTabs } from './session'
+import { activeGrant, canManageDirectory, canManageUsers, identity, restoreSession, syncOtherTabs } from './session'
 import { moduleRoutes } from './modules'
 import { getDashboard } from './api'
 import LoginPage from './pages/LoginPage.vue'
@@ -23,6 +23,9 @@ const router = createRouter({
     { path: '/users', name: 'users', component: () => import('./pages/UsersPage.vue'), meta: { title: '账号安全' } },
     { path: '/audit', name: 'audit', component: () => import('./pages/AuditPage.vue'), meta: { title: '操作日志' } },
     { path: '/notifications', name: 'notifications', component: () => import('./pages/NotificationsPage.vue'), meta: { title: '站内消息' } },
+    { path: '/archive', name: 'archive', component: () => import('./pages/ArchivePage.vue'), meta: { title: '公益档案' } },
+    { path: '/stats', name: 'stats', component: () => import('./pages/StatsPage.vue'), meta: { title: '统计分析' } },
+    { path: '/certificates', name: 'certificates', component: () => import('./pages/CertificatesPage.vue'), meta: { title: '证书管理' } },
     ...moduleRoutes,
     { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
   ],
@@ -67,6 +70,10 @@ router.beforeEach(async to => {
   if (to.name === 'audit' && !canManageDirectory.value) {
     ElMessage.warning('当前身份无权查询操作日志')
     return '/dashboard'
+  }
+  if (to.name === 'stats' && activeGrant.value?.roleCode === 'STUDENT') {
+    ElMessage.warning('学生身份请查看本人公益档案')
+    return '/archive'
   }
 })
 

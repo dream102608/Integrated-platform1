@@ -32,6 +32,9 @@ function logout() {
             <template v-if="!identity.mustChangePassword">
               <router-link to="/dashboard">工作台</router-link>
               <router-link to="/notifications">站内消息</router-link>
+              <router-link to="/archive">{{ activeGrant?.roleCode === 'STUDENT' ? '公益档案' : '学生档案' }}</router-link>
+              <router-link v-if="activeGrant?.roleCode !== 'STUDENT'" to="/stats">统计分析</router-link>
+              <router-link to="/certificates">{{ activeGrant?.roleCode === 'STUDENT' ? '我的证书' : '证书管理' }}</router-link>
               <router-link v-if="canManageDirectory" to="/orgs">组织架构</router-link>
               <router-link v-if="canManageDirectory" to="/audit">操作日志</router-link>
               <router-link v-if="activeGrant?.roleCode !== 'STUDENT'" to="/directory">

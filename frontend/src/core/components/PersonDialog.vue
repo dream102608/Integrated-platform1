@@ -23,7 +23,8 @@ const result = ref(null)
 const form = reactive({
   username: '', realName: props.person?.realName || '', mobile: props.person?.mobile || '',
   roleCode: 'STUDENT', orgId: null, studentNo: '', schoolStatus: props.person?.schoolStatus,
-  password: '',
+  major: props.person?.major || '', grade: props.person?.grade || '',
+  enrollmentYear: props.person?.enrollmentYear ?? '', password: '',
 })
 const isStudent = computed(() => editing ? props.person.roleCodes.includes('STUDENT') : form.roleCode === 'STUDENT')
 const orgType = computed(() => roleOrgTypes[form.roleCode])
@@ -70,7 +71,14 @@ async function submit() {
     // 明确列出接口字段，避免把旧角色的学号、编辑时不可更改的授权或密码一并提交。
     const profile = { realName: form.realName.trim(), mobile: form.mobile.trim() || null }
     if (editing) {
-      await users.update(props.person.id, { ...profile, schoolStatus: isStudent.value ? form.schoolStatus : null })
+      const year = form.enrollmentYear === '' || form.enrollmentYear == null ? null : Number(form.enrollmentYear)
+      if (year != null && (!Number.isInteger(year) || year < 1900 || year > 2100)) return '入学年份应为 1900–2100 的整数'
+      await users.update(props.person.id, {
+        ...profile, schoolStatus: isStudent.value ? form.schoolStatus : null,
+        major: isStudent.value ? (form.major.trim() || null) : null,
+        grade: isStudent.value ? (form.grade.trim() || null) : null,
+        enrollmentYear: isStudent.value ? year : null,
+      })
     } else if (inviting) {
       result.value = await users.invite({ ...profile, orgId: form.orgId, studentNo: form.studentNo.trim() })
     } else if (importing) {
@@ -175,6 +183,12 @@ async function copyInvite() {
             <option v-for="(name, code) in schoolStatuses" :key="code" :value="code">{{ name }}</option>
           </select>
           <p class="muted">标记离校不会停用账号。</p>
+          <label for="major">专业（选填）</label>
+          <el-input id="major" v-model="form.major" :disabled="saving" maxlength="100" />
+          <label for="grade">年级（选填）</label>
+          <el-input id="grade" v-model="form.grade" :disabled="saving" maxlength="20" placeholder="如 2024级" />
+          <label for="enrollment-year">入学年份（选填）</label>
+          <el-input id="enrollment-year" v-model="form.enrollmentYear" :disabled="saving" inputmode="numeric" placeholder="如 2024" />
         </template>
       </template>
       <template v-if="creating || importing">

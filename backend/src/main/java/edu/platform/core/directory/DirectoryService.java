@@ -59,7 +59,8 @@ class DirectoryService {
             String mobile = admin || actor.userId() == row.id() ? row.mobile() : null;
             return new DirectoryPage.Person(row.id(), row.username(), row.realName(), mobile,
                     row.orgId(), row.orgName(), row.studentNo(), row.schoolStatus(), row.userStatus(),
-                    roles.stream().map(Binding::roleCode).distinct().toList(), editable);
+                    roles.stream().map(Binding::roleCode).distinct().toList(), editable,
+                    row.major(), row.grade(), row.enrollmentYear());
         }).toList();
         return new DirectoryPage(total, people);
     }
@@ -136,12 +137,21 @@ class DirectoryService {
         }
         boolean student = roles.stream().anyMatch(role -> "STUDENT".equals(role.roleCode()));
         DirectoryRules.checkSchoolStatus(request.schoolStatus(), student);
-        // 显式 SET 可将手机号清为 NULL。只更新资料列，离校不影响登录、密码与既有授权。
+        String major = student ? optional(request.major(), 100, "专业") : null;
+        String grade = student ? optional(request.grade(), 20, "年级") : null;
+        Integer enrollmentYear = student ? request.enrollmentYear() : null;
+        if (enrollmentYear != null && (enrollmentYear < 1900 || enrollmentYear > 2100)) {
+            throw badRequest("入学年份格式不正确");
+        }
+        // 显式 SET 可将手机号、专业等清为 NULL。只更新资料列，离校不影响登录、密码与既有授权。
         UpdateWrapper<DirectoryUser> update = new UpdateWrapper<DirectoryUser>()
                 .eq("id", id)
                 .set("real_name", DirectoryRules.realName(request.realName()))
                 .set("mobile", DirectoryRules.mobile(request.mobile()))
-                .set("school_status", request.schoolStatus());
+                .set("school_status", request.schoolStatus())
+                .set("major", major)
+                .set("grade", grade)
+                .set("enrollment_year", enrollmentYear);
         try {
             mapper.update(null, update);
         } catch (DuplicateKeyException conflict) {
@@ -178,7 +188,14 @@ class DirectoryService {
      * school_id 必须从实际组织父链推导，不能相信请求给出的学校或用当前管理员的学校替代。
      * 从目标向上逐级检查，可同时拦住把教师绑定到学院、把学生绑定到学校等错误。
      */
-    private long schoolOf(Access actor, Long orgId, String requiredType) {
+    private static String optional(String value, int max, String label) {
+        if (value == null || value.isBlank()) return null;
+        String text = value.strip();
+        if (text.length() > max) throw badRequest(label + "不能超过 " + max + " 个字符");
+        return text;
+    }
+
+    private Long schoolOf(Access actor, Long orgId, String requiredType) {
         if (orgId == null || orgId < 1) {
             throw badRequest("请选择所属组织");
         }
@@ -187,6 +204,13 @@ class DirectoryService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "所属组织不存在");
         }
         scope.requireVisible(actor, orgId);
+        if ("PLATFORM".equals(requiredType)) {
+            if (!"PLATFORM".equals(org.orgType()) || !"ACTIVE".equals(org.status())
+                    || !"PLATFORM_ADMIN".equals(actor.roleCode()) || actor.orgId() != orgId) {
+                throw badRequest("平台超级管理员只能绑定在平台根组织");
+            }
+            return null;
+        }
         long id = orgId;
         String expected = requiredType;
         while (org != null && expected.equals(org.orgType()) && org.parentId() != null) {

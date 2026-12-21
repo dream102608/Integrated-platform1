@@ -46,6 +46,7 @@ Windows 本机演示可双击 `start.bat`。脚本依赖本机 `D:\DevEnv` 工�
 12. `backend/src/main/resources/db/modules/practice/V011__external_hours.sql`：第三方实践时长导入批次、逐行结果及有效学时。
 13. `backend/src/main/resources/db/modules/course/V012__question_bank.sql`：公共、组织和课程题库；Excel 导入及组卷在课程编辑页操作。
 14. `backend/src/main/resources/db/modules/resource/V013__teaching_resources.sql`：教学资源审核、附件、评价、收藏、使用记录及课程关联。仅启用资源模块时执行。
+15. `backend/src/main/resources/db/core/V014__archive_stats.sql`：学生档案补充专业、年级、入学年份字段；公益实践项目增加线上/线下类型（`mode`）。
 
 公益实践、在线课程和教学资源默认启用。按需停用时，在后端设置 `MODULES_PRACTICE_ENABLED=false`、`MODULES_COURSE_ENABLED=false` 或 `MODULES_RESOURCE_ENABLED=false`，并在 `frontend/.env.local` 设置对应的 `VITE_MODULE_PRACTICE_ENABLED=false`、`VITE_MODULE_COURSE_ENABLED=false` 或 `VITE_MODULE_RESOURCE_ENABLED=false`，重启后端、重新启动或构建前端。停用不删表；资源模块停用时不装配资源 API、工作台入口或课程关联接口。
 

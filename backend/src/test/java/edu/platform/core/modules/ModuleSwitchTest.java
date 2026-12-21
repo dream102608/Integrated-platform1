@@ -12,7 +12,8 @@ import org.springframework.test.context.TestPropertySource;
 /** 使用真实条件装配重新启动应用，不修改数据库开关或删除已关闭模块的数据。 */
 class ModuleSwitchTest {
     @Nested
-    @TestPropertySource(properties = {"modules.course.enabled=false", "modules.practice.enabled=true"})
+    @TestPropertySource(properties = {"modules.course.enabled=false", "modules.practice.enabled=true",
+            "modules.resource.enabled=false"})
     class PracticeOnly extends CoreIntegrationTest {
         @Test
         void courseRemoved() throws Exception {
@@ -28,7 +29,8 @@ class ModuleSwitchTest {
     }
 
     @Nested
-    @TestPropertySource(properties = {"modules.practice.enabled=false", "modules.course.enabled=true"})
+    @TestPropertySource(properties = {"modules.practice.enabled=false", "modules.course.enabled=true",
+            "modules.resource.enabled=false"})
     class CourseOnly extends CoreIntegrationTest {
         @Test
         void practiceRemoved() throws Exception {
@@ -44,7 +46,8 @@ class ModuleSwitchTest {
     }
 
     @Nested
-    @TestPropertySource(properties = {"modules.practice.enabled=false", "modules.course.enabled=false"})
+    @TestPropertySource(properties = {"modules.practice.enabled=false", "modules.course.enabled=false",
+            "modules.resource.enabled=false"})
     class CoreOnly extends CoreIntegrationTest {
         @Test
         void dashboardDoesNotRequireBusinessTables() throws Exception {

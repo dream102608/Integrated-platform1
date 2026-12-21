@@ -4,11 +4,12 @@ export const roleNames = {
   COLLEGE_ADMIN: '学院管理员', TEACHER: '班级教师', STUDENT: '学生',
 }
 export const creatableRoles = {
-  PLATFORM_ADMIN: ['SCHOOL_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT'],
+  PLATFORM_ADMIN: ['PLATFORM_ADMIN', 'SCHOOL_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT'],
   SCHOOL_ADMIN: ['COLLEGE_ADMIN', 'TEACHER', 'STUDENT'],
   COLLEGE_ADMIN: ['TEACHER', 'STUDENT'],
 }
 export const roleOrgTypes = {
+  PLATFORM_ADMIN: 'PLATFORM',
   SCHOOL_ADMIN: 'SCHOOL', COLLEGE_ADMIN: 'COLLEGE', TEACHER: 'CLASS', STUDENT: 'CLASS',
 }
 export const orgNames = { PLATFORM: '平台', SCHOOL: '学校', COLLEGE: '学院', CLASS: '班级' }

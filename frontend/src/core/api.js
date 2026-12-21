@@ -32,6 +32,23 @@ export const notifications = {
   readAll: () => http.post('/notifications/read-all'),
 }
 
+export const archive = {
+  me: () => http.get('/archive/me'),
+  students: params => http.get('/archive/students', { params }),
+  student: id => http.get(`/archive/students/${id}`),
+  export: params => http.get('/archive/export', { params, responseType: 'blob', timeout: 60000 }),
+}
+
+export const stats = {
+  overview: orgId => http.get('/stats/overview', { params: { orgId } }),
+  export: orgId => http.get('/stats/export', { params: { orgId }, responseType: 'blob', timeout: 60000 }),
+}
+
+export const certificates = {
+  list: params => http.get('/certificates', { params }),
+  detail: certificateNo => http.get(`/certificates/${encodeURIComponent(certificateNo)}`),
+}
+
 export const practiceImports = {
   upload: (scopeOrgId, file) => {
     const form = new FormData()

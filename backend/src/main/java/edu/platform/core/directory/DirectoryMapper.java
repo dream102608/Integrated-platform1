@@ -38,7 +38,8 @@ interface DirectoryMapper extends BaseMapper<DirectoryUser> {
     @Select("""
             <script>
             SELECT u.id, u.username, u.real_name, u.mobile, u.org_id, o.org_name,
-                   u.student_no, u.school_status, u.user_status
+                   u.student_no, u.school_status, u.user_status,
+                   u.major, u.grade, u.enrollment_year
             """ + FILTER + " ORDER BY u.id LIMIT #{size} OFFSET #{offset}</script>")
     List<PersonRow> people(@Param("filter") Filter filter, @Param("offset") long offset,
                            @Param("size") int size);
@@ -95,7 +96,8 @@ interface DirectoryMapper extends BaseMapper<DirectoryUser> {
     }
 
     record PersonRow(long id, String username, String realName, String mobile,
-                     long orgId, String orgName, String studentNo, String schoolStatus, String userStatus) {
+                     long orgId, String orgName, String studentNo, String schoolStatus, String userStatus,
+                     String major, String grade, Integer enrollmentYear) {
     }
 
     record Binding(long userId, String roleCode, long scopeOrgId) {

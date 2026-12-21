@@ -30,9 +30,13 @@ async function markAll() {
 }
 
 function open(item) {
-  const target = item.bizType === 'PROJECT' ? '/practice'
-    : item.bizType === 'COURSE' ? '/course'
-      : item.bizType === 'RESOURCE' ? '/resources' : null
+  const query = item.bizId != null
+    ? (item.bizType === 'PROJECT' ? { projectId: item.bizId }
+      : item.bizType === 'COURSE' ? { courseId: item.bizId } : {}) : {}
+  const target = item.bizType === 'PROJECT' ? { path: '/practice', query }
+    : item.bizType === 'COURSE' ? { path: '/course', query }
+      : item.bizType === 'RESOURCE' ? { path: '/resources', query }
+        : null
   if (!item.readAt) markRead(item)
   if (target) router.push(target)
 }

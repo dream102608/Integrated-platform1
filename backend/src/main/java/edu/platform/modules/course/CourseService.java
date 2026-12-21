@@ -236,6 +236,8 @@ class CourseService implements ModuleEntry {
         check("PUBLISHED".equals(c.status()), "只有审核通过且未开放的课程可开放");
         mapper.transition(id, "OPEN", null);
         access.audit(actor, "COURSE_OPENED", "COURSE", id, c.classId());
+        notifications.send(c.creatorId(), "COURSE", "课程已开放",
+                c.title() + " 已开放给本校学生选课。", "COURSE", id);
     }
 
     private Course available(Access actor, long id) {
@@ -300,6 +302,8 @@ class CourseService implements ModuleEntry {
         }
         mapper.attempt(enrollment, json.valueToTree(answers).toString(), score);
         access.audit(actor, "EXAM_SUBMITTED", "ATTEMPT", mapper.insertedId());
+        notifications.send(c.creatorId(), "COURSE", "有答卷待评阅",
+                c.title() + "：" + actor.identity().realName() + " 已提交答卷，请及时评阅发布成绩。", "COURSE", id);
     }
 
     void publish(Access actor, long id, long attempt, int manual) {

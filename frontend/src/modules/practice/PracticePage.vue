@@ -11,7 +11,7 @@ const states = { SIGNED: '已报名', CHECKED: '已签到', SUBMITTED: '成果�
 const records = item => item.participants
 const date = value => value?.replace('T', ' ').slice(0, 16)
 const draft = item => ({ startsAt: item?.startsAt?.slice(0, 16), endsAt: item?.endsAt?.slice(0, 16),
-  scopeOrgId: item?.scopeOrgId ?? item?.classId ?? null })
+  scopeOrgId: item?.scopeOrgId ?? item?.classId ?? null, mode: item?.mode ?? 'OFFLINE' })
 const content = ref({})
 const attachments = ref({})
 
@@ -47,14 +47,21 @@ async function submitResult(row, act) {
             </option>
           </select>
         </label>
+        <label>项目类型
+          <select v-model="form.mode" class="field" required>
+            <option value="OFFLINE">线下实践（活动期间签到后提交成果）</option>
+            <option value="ONLINE">线上实践（报名后直接提交成果，无需签到）</option>
+          </select>
+        </label>
         <label>开始时间<input v-model="form.startsAt" class="field" type="datetime-local" required /></label>
         <label>结束时间<input v-model="form.endsAt" class="field" type="datetime-local" :min="form.startsAt" required /></label>
       </div>
-      <p class="muted">本班在校学生可在活动结束前报名，活动期间签到；教师可在归档前补签。</p>
+      <p class="muted">本班在校学生可在活动结束前报名；线下项目在活动期间签到，教师可在归档前补签；线上项目报名后直接提交成果。</p>
     </template>
 
     <template #default="{ item, student, owner, pending, act, scopeOrgs }">
-      <p class="muted">活动时间：{{ date(item.startsAt) }} 至 {{ date(item.endsAt) }}</p>
+      <p class="muted">活动时间：{{ date(item.startsAt) }} 至 {{ date(item.endsAt) }} ·
+        项目类型：{{ item.mode === 'ONLINE' ? '线上实践（无需签到）' : '线下实践（需签到）' }}</p>
       <div v-if="item.status === 'PUBLISHED'" class="module-buttons">
         <el-button v-if="student && !owner && !item.participants.length" type="primary" :disabled="pending"
           @click="act('signup')">我要报名</el-button>
@@ -83,12 +90,12 @@ async function submitResult(row, act) {
         <p v-if="row.reason" class="notice">请修改后重新提交：{{ row.reason }}</p>
         <AwardProof :record="row" :title="item.title" kind="公益实践" />
         <template v-if="item.status === 'PUBLISHED'">
-          <el-button v-if="row.status === 'SIGNED' && (student || row.studentId !== identity.id)"
+          <el-button v-if="item.mode !== 'ONLINE' && row.status === 'SIGNED' && (student || row.studentId !== identity.id)"
             type="primary" :disabled="pending"
             @click="act(student ? 'checkin' : `participants/${row.studentId}/checkin`)">
             {{ student ? '现场签到' : '补录签到' }}
           </el-button>
-          <form v-if="student && ['CHECKED', 'REJECTED'].includes(row.status)"
+          <form v-if="student && (item.mode === 'ONLINE' ? ['SIGNED', 'REJECTED'] : ['CHECKED', 'REJECTED']).includes(row.status)"
             @submit.prevent="submitResult(row, act)">
             <label>实践成果
               <textarea class="field" v-model.trim="content[row.id]" maxlength="5000" required

@@ -24,3 +24,4 @@ services:
       - ./backend/src/main/resources/db/modules/course/V012__question_bank.sql:/docker-entrypoint-initdb.d/V012__question_bank.sql:ro
       - ./backend/src/main/resources/db/modules/resource/V013__teaching_resources.sql:/docker-entrypoint-initdb.d/V013__teaching_resources.sql:ro
       - ./backend/src/main/resources/db/core/V011__notifications.sql:/docker-entrypoint-initdb.d/V011__notifications.sql:ro
+      - ./backend/src/main/resources/db/core/V014__archive_stats.sql:/docker-entrypoint-initdb.d/V014__archive_stats.sql:ro

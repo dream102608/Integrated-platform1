@@ -63,6 +63,7 @@ class DirectoryController {
     record Created(long id) {
     }
 
-    record Edit(String realName, String mobile, String schoolStatus) {
+    record Edit(String realName, String mobile, String schoolStatus,
+                String major, String grade, Integer enrollmentYear) {
     }
 }

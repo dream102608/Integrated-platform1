@@ -30,6 +30,10 @@
 
 ## 变更记录
 
+### 2026-12-21 补齐档案、统计、证书管理与实践线上/线下模式
+
+按差距清单第一批补齐核心验收功能，新增 V014（`sys_user` 专业/年级/入学年份，`practice_project.mode` 线上/线下），并同步 `start.bat`、`docker-compose.yml`、`application-test.yml` 与 README。新增公共只读报表包：`core/archive`（`/api/archive/me`、`/students`、`/students/{id}`、`/export`，按组织范围查询学生档案并导出 XLSX）、`core/stats`（`/api/stats/overview`、`/export`，公益实践/课程统计与学院排名、月度时长）、`core/certificate`（`/api/certificates` 与详情，汇总实践/课程证书及撤回状态）；公共层报表只读访问业务表，不写业务数据。公益实践区分 `OFFLINE`/`ONLINE`：线上项目报名后直接提交成果，线下项目仍需签到。允许平台超级管理员在平台根组织创建第二个平台管理员，解决“创建人不能审核自己的项目”无法审批的问题；人员编辑可维护学生专业、年级、入学年份；课程开放、交卷时补充站内消息，消息可跳转 `/practice?projectId=` 与 `/course?courseId=` 定位业务详情；修正 `ModuleSwitchTest` 未关闭资源模块的断言。前端新增 `/archive`、`/stats`、`/certificates` 页面及导航。验证：`frontend` 的 `npm run build` 通过；本机用 `javac --release 17` 编译后端主代码与测试代码通过（无 Maven，未运行测试）；尚未在浏览器和真实数据库联调，待 Actions 部署验证迁移。
+
 ### 2026-12-21 修复后端编译失败
 
 自动部署已能把代码送到服务器并进入 Docker 构建，Maven 编译报错：`QuestionBankService.java:[157,67] exception org.apache.poi.openxml4j.exceptions.InvalidFormatException is never thrown in body of corresponding try statement`。`WorkbookFactory.create(InputStream)` 只声明 `IOException` 和运行时异常，`InvalidFormatException` 不会在该 try 块抛出。移除 `QuestionBankService` 与 `PracticeImportService` 两处 catch 中的 `InvalidFormatException`，保留 `IOException | RuntimeException`。本地无 JDK 17/Maven，未编译，由下一次 Actions 构建验证。
