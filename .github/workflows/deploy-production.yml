@@ -17,6 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # 需要完整历史，才能把目标提交打包成 bundle 直接送到服务器，
+          # 避免服务器经 HTTPS 直连 GitHub 时 TLS 中断。
+          fetch-depth: 0
+
       - name: Deploy through SSH
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -39,12 +46,62 @@ jobs:
           chmod 600 "$RUNNER_TEMP/deploy-ssh/known_hosts"
           ssh-keygen -y -f "$RUNNER_TEMP/deploy-ssh/key" >/dev/null
 
-          ssh \
-            -i "$RUNNER_TEMP/deploy-ssh/key" \
-            -p "${DEPLOY_PORT:-22}" \
-            -o BatchMode=yes \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts" \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd /opt/teaching-platform && git -c http.version=HTTP/1.1 pull --ff-only origin main && bash deploy/auto-deploy.sh '$TARGET_SHA'"
+          deploy_port="${DEPLOY_PORT:-22}"
+          ssh_target="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh_opts=(
+            -i "$RUNNER_TEMP/deploy-ssh/key"
+            -o BatchMode=yes
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts"
+          )
+
+          # 代码在 GitHub runner 上打包，只经 SSH 传给服务器，服务器无需访问 GitHub。
+          git branch -f deploy-target "$TARGET_SHA"
+          server_head="$(ssh "${ssh_opts[@]}" -p "$deploy_port" "$ssh_target" \
+            'git -C /opt/teaching-platform rev-parse HEAD' 2>/dev/null || true)"
+
+          bundle="$RUNNER_TEMP/deploy.bundle"
+          if [[ "$server_head" == "$TARGET_SHA" ]]; then
+            echo "Server already at $TARGET_SHA, skip code transfer"
+          else
+            if [[ "$server_head" =~ ^[0-9a-f]{40}$ ]] \
+              && git cat-file -e "${server_head}^{commit}" 2>/dev/null \
+              && git merge-base --is-ancestor "$server_head" "$TARGET_SHA"; then
+              # 增量 bundle，只传输服务器缺少的提交
+              git bundle create "$bundle" "${server_head}..refs/heads/deploy-target"
+            else
+              # 首次部署或服务器提交不在 runner 历史中，发送完整 bundle
+              git bundle create "$bundle" refs/heads/deploy-target
+            fi
+            ls -lh "$bundle"
+
+            remote_bundle="/tmp/teaching-platform-${TARGET_SHA}.bundle"
+            copied=0
+            for attempt in 1 2 3; do
+              if scp "${ssh_opts[@]}" -P "$deploy_port" "$bundle" "$ssh_target:$remote_bundle"; then
+                copied=1
+                break
+              fi
+              echo "scp attempt $attempt failed, retrying..." >&2
+              sleep 5
+            done
+            [[ "$copied" == "1" ]] || { echo "Failed to copy deploy bundle to server" >&2; exit 1; }
+
+            ssh "${ssh_opts[@]}" -p "$deploy_port" "$ssh_target" \
+              bash -s -- "$TARGET_SHA" "$remote_bundle" <<'REMOTE'
+          set -euo pipefail
+          sha="$1"
+          bundle="$2"
+          cd /opt/teaching-platform
+          trap 'rm -f "$bundle"' EXIT
+          git fetch "$bundle" refs/heads/deploy-target
+          git merge --ff-only "$sha"
+          bash deploy/auto-deploy.sh "$sha"
+          REMOTE
+          fi
+
+          if [[ "$server_head" == "$TARGET_SHA" ]]; then
+            ssh "${ssh_opts[@]}" -p "$deploy_port" "$ssh_target" \
+              "cd /opt/teaching-platform && bash deploy/auto-deploy.sh '$TARGET_SHA'"
+          fi
