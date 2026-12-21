@@ -134,6 +134,9 @@ rem 迁移可能在多个 DDL 语句之间中断。只检查第一列不足以�
 call :needcolumn practice_project mode
 if errorlevel 1 call :runsql "backend\src\main\resources\db\core\V014__archive_stats.sql"
 if errorlevel 1 goto sqlfail
+call :needcolumn practice_project leader_id
+if errorlevel 1 call :runsql "backend\src\main\resources\db\core\V015__practice_enhance.sql"
+if errorlevel 1 goto sqlfail
 call :needtable sys_file
 if errorlevel 1 goto sqlfail
 call :needtable practice_award

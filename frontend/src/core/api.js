@@ -50,15 +50,53 @@ export const certificates = {
 }
 
 export const practiceImports = {
-  upload: (scopeOrgId, file) => {
+  upload: (scopeOrgId, file, type = 'EXTERNAL', overwrite = false) => {
     const form = new FormData()
     form.append('scopeOrgId', scopeOrgId)
+    form.append('type', type)
+    form.append('overwrite', String(overwrite))
     form.append('file', file)
     return http.post('/practice/import-batches', form, { timeout: 180000 })
   },
   batches: () => http.get('/practice/import-batches'),
   batch: id => http.get(`/practice/import-batches/${id}`),
+  revokeBatch: id => http.post(`/practice/import-batches/${id}/revoke`),
   externalHours: () => http.get('/practice/external-hours'),
+  hours: params => http.get('/practice/hour-records', { params }),
+  createHour: input => http.post('/practice/hour-records', input),
+  reviewHour: (id, decision) => http.post(`/practice/hour-records/${id}/review`, decision),
+}
+
+export const practice = {
+  leaders: () => http.get('/practice/leaders'),
+  checkinByCode: code => http.post('/practice/checkin-by-code', { code }),
+  checkinCode: id => http.post(`/practice/projects/${id}/checkin-code`),
+  uploadProjectFiles: (id, files) => {
+    const form = new FormData()
+    for (const file of files) form.append('attachments', file)
+    return http.post(`/practice/projects/${id}/attachments`, form, { timeout: 120000 })
+  },
+  addRecord: (id, data) => {
+    const form = new FormData()
+    form.append('title', data.title)
+    form.append('content', data.content)
+    if (data.recordedAt) form.append('recordedAt', data.recordedAt)
+    for (const file of data.attachments || []) form.append('attachments', file)
+    return http.post(`/practice/projects/${id}/records`, form, { timeout: 120000 })
+  },
+  addOutcome: (id, data) => {
+    const form = new FormData()
+    form.append('title', data.title)
+    form.append('category', data.category)
+    form.append('summary', data.summary)
+    for (const file of data.attachments || []) form.append('attachments', file)
+    return http.post(`/practice/projects/${id}/outcomes`, form, { timeout: 120000 })
+  },
+  reviewOutcome: (id, outcomeId, decision) =>
+    http.post(`/practice/projects/${id}/outcomes/${outcomeId}/review`, decision),
+  archiveOutcome: (id, outcomeId) => http.post(`/practice/projects/${id}/outcomes/${outcomeId}/archive`),
+  showcase: params => http.get('/practice/outcomes', { params }),
+  showcaseColleges: () => http.get('/practice/outcomes/colleges'),
 }
 
 export const courseQuestionBank = {

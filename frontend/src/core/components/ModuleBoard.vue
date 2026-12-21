@@ -26,6 +26,7 @@ const keyword = ref('')
 const mine = ref(false)
 const statuses = {
   DRAFT: '草稿', PENDING: '待审批', REJECTED: '已驳回', PUBLISHED: '已发布', OPEN: '已开放', ARCHIVED: '已归档',
+  CANCELLED: '已取消', TERMINATED: '已终止',
 }
 const filtered = computed(() => items.value.filter(item =>
   (!mine.value || props.records(item).length) && item.title.includes(keyword.value.trim())))
@@ -184,7 +185,7 @@ function exportAwards() {
         </div>
         <p class="muted">{{ current.className }} · 开放范围：{{ current.scopeOrgName || current.className }} · {{ current.hours }} 小时</p>
         <p class="module-copy">{{ current.description }}</p>
-        <p v-if="current.reason" class="notice">驳回原因：{{ current.reason }}</p>
+        <p v-if="current.reason" class="notice">原因：{{ current.reason }}</p>
         <div v-if="!student && owner && ['DRAFT', 'REJECTED'].includes(current.status)" class="module-buttons">
           <el-button :disabled="pending" @click="start(current)">编辑</el-button>
           <el-button type="primary" :disabled="pending" @click="act('submit-review')">提交审批</el-button>

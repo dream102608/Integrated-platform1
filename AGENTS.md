@@ -30,6 +30,10 @@
 
 ## 变更记录
 
+### 2026-12-21 公益实践第二批增强（V015）
+
+按差距清单继续补齐公益实践：新增 `backend/src/main/resources/db/core/V015__practice_enhance.sql`，同步 `start.bat`、`docker-compose.yml`、`application-test.yml` 与 README。`practice_project` 增加负责人、完成要求、允许材料类型、是否发放证书、签到码及有效期，状态扩展 `CANCELLED`/`TERMINATED`，`practice_award.certificate_no` 允许为空；新增多参与单位 `practice_project_unit`、状态时间线 `practice_timeline`、过程记录 `practice_record`、正式成果 `practice_outcome`；`practice_import_batch` 增加批次类型/状态，`practice_external_hours` 增加来源类型与审核字段。后端新增 `PracticeExtMapper`、`PracticeExtraController`、`PracticeProjectFileAccess`、`PracticeRecordFileAccess`、`PracticeOutcomeFileAccess` 与 `QrCodes`（新增依赖 `com.google.zxing:core:3.5.3`）；`PracticeService` 支持项目扩展字段、多参与单位、取消/终止、时间线、项目附件、过程记录、正式成果提交/独立审核/归档、成果展示中心、二维码签到码生成与凭码签到、证书开关；`PracticeImportService` 支持线下时长单条录入与 Excel 批量录入、独立审核、按学号+活动名称+完成时间联合判重、重复覆盖、批次撤回（时长与档案查询自动重算）；`ArchiveMapper`、`StatsMapper` 与导入汇总只统计审核通过的有效记录；`CertificateMapper` 排除无证书编号记录。前端 `PracticePage.vue` 增加项目负责人/多单位/完成要求/材料类型/证书开关、时间线、项目附件、二维码签到、过程记录与正式成果操作；`PracticeImports.vue` 增加线下时长录入、审核列表、导入类型与模板、覆盖选项及批次撤回；新增 `/practice-outcomes` 成果展示中心页面（`OutcomesPage.vue`）与导航入口；站内消息支持跳转 `/archive`、`/certificates`。验证：`frontend npm run build` 通过；本机 JDK 25 以 `javac --release 17` 编译后端主代码通过（无 Maven/MySQL，未运行集成测试，未执行迁移）；尚未在浏览器联调，待提交后由 GitHub Actions 部署验证 V015 与二维码依赖。
+
 ### 2026-12-21 补齐档案、统计、证书管理与实践线上/线下模式
 
 按差距清单第一批补齐核心验收功能，新增 V014（`sys_user` 专业/年级/入学年份，`practice_project.mode` 线上/线下），并同步 `start.bat`、`docker-compose.yml`、`application-test.yml` 与 README。新增公共只读报表包：`core/archive`（`/api/archive/me`、`/students`、`/students/{id}`、`/export`，按组织范围查询学生档案并导出 XLSX）、`core/stats`（`/api/stats/overview`、`/export`，公益实践/课程统计与学院排名、月度时长）、`core/certificate`（`/api/certificates` 与详情，汇总实践/课程证书及撤回状态）；公共层报表只读访问业务表，不写业务数据。公益实践区分 `OFFLINE`/`ONLINE`：线上项目报名后直接提交成果，线下项目仍需签到。允许平台超级管理员在平台根组织创建第二个平台管理员，解决“创建人不能审核自己的项目”无法审批的问题；人员编辑可维护学生专业、年级、入学年份；课程开放、交卷时补充站内消息，消息可跳转 `/practice?projectId=` 与 `/course?courseId=` 定位业务详情；修正 `ModuleSwitchTest` 未关闭资源模块的断言。前端新增 `/archive`、`/stats`、`/certificates` 页面及导航。验证：`frontend` 的 `npm run build` 通过；本机用 `javac --release 17` 编译后端主代码与测试代码通过（无 Maven，未运行测试）；尚未在浏览器和真实数据库联调，待 Actions 部署验证迁移。

@@ -6,13 +6,16 @@ import java.util.List;
 import edu.platform.core.modules.ModuleEntry.Summary;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
 interface PracticeMapper {
     record Project(long id, long classId, String className, long scopeOrgId, String scopeOrgName,
-                   long creatorId, String title, String description, String mode, BigDecimal hours,
+                   long creatorId, Long leaderId, String leaderName, String title, String description,
+                   String requirement, String allowedTypes, String mode, BigDecimal hours,
+                   Boolean issueCertificate, String checkinCode, LocalDateTime checkinCodeExpiresAt,
                    LocalDateTime startsAt, LocalDateTime endsAt, String status, String reason) {}
     record Participant(long id, long projectId, long studentId, String studentName, String status,
                        LocalDateTime createdAt, LocalDateTime checkedAt, Long submissionId, String content,
@@ -22,11 +25,14 @@ interface PracticeMapper {
 
     String PROJECT = """
             SELECT p.id,p.class_id,c.org_name,COALESCE(p.scope_org_id,p.class_id) AS scope_org_id,
-                   s.org_name AS scope_org_name,
-                   p.creator_id,p.title,p.description,p.mode,p.hours,
-                   p.starts_at,p.ends_at,p.status,p.reason
+                   s.org_name AS scope_org_name,p.creator_id,p.leader_id,
+                   COALESCE(lu.real_name,cu.real_name) AS leader_name,
+                   p.title,p.description,p.requirement,p.allowed_types,p.mode,p.hours,p.issue_certificate,
+                   p.checkin_code,p.checkin_code_expires_at,p.starts_at,p.ends_at,p.status,p.reason
             FROM practice_project p JOIN sys_org c ON c.id=p.class_id
             JOIN sys_org s ON s.id=COALESCE(p.scope_org_id,p.class_id)
+            JOIN sys_user cu ON cu.id=p.creator_id
+            LEFT JOIN sys_user lu ON lu.id=p.leader_id
             """;
 
     @Select("<script>" + PROJECT + """
@@ -40,6 +46,14 @@ interface PracticeMapper {
               WHERE d.id IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
                 AND COALESCE(p.scope_org_id,p.class_id) IN (d.id,p1.id,p2.id,p3.id)
             )
+            OR EXISTS (
+              SELECT 1 FROM practice_project_unit pu
+              JOIN sys_org d ON d.id IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+              LEFT JOIN sys_org p1 ON p1.id=d.parent_id
+              LEFT JOIN sys_org p2 ON p2.id=p1.parent_id
+              LEFT JOIN sys_org p3 ON p3.id=p2.parent_id
+              WHERE pu.project_id=p.id AND pu.org_id IN (d.id,p1.id,p2.id,p3.id)
+            )
             <if test="self != null">
               OR EXISTS (SELECT 1 FROM practice_participant own WHERE own.project_id=p.id AND own.student_id=#{self})
             </if>
@@ -47,6 +61,8 @@ interface PracticeMapper {
             <if test="self == null">
               AND (COALESCE(p.scope_org_id,p.class_id) IN
                 <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+                OR EXISTS (SELECT 1 FROM practice_project_unit pu WHERE pu.project_id=p.id AND pu.org_id IN
+                <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>)
                 OR p.status='PUBLISHED' OR (p.status='ARCHIVED' AND EXISTS (
                   SELECT 1 FROM practice_participant t WHERE t.project_id=p.id
                     AND COALESCE(t.student_org_id,(SELECT u.org_id FROM sys_user u WHERE u.id=t.student_id))
@@ -99,6 +115,14 @@ interface PracticeMapper {
               LEFT JOIN sys_org p3 ON p3.id=p2.parent_id
               WHERE d.id IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
                 AND COALESCE(p.scope_org_id,p.class_id) IN (d.id,p1.id,p2.id,p3.id)
+            )
+            OR EXISTS (
+              SELECT 1 FROM practice_project_unit pu
+              JOIN sys_org d ON d.id IN <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>
+              LEFT JOIN sys_org p1 ON p1.id=d.parent_id
+              LEFT JOIN sys_org p2 ON p2.id=p1.parent_id
+              LEFT JOIN sys_org p3 ON p3.id=p2.parent_id
+              WHERE pu.project_id=p.id AND pu.org_id IN (d.id,p1.id,p2.id,p3.id)
             ))
             AND (t.id IS NULL OR COALESCE(t.student_org_id,u.org_id) IN
             <foreach collection="classes" item="id" open="(" separator="," close=")">#{id}</foreach>)
@@ -142,24 +166,43 @@ interface PracticeMapper {
     @Select(PROJECT + " WHERE p.id=#{id} FOR UPDATE OF p")
     Project lock(long id);
 
+    @Select(PROJECT + " WHERE p.id=#{id}")
+    Project find(long id);
+
+    @Select(PROJECT + " WHERE p.checkin_code=#{code}")
+    Project byCode(String code);
+
     @Insert("""
-            INSERT INTO practice_project(class_id,scope_org_id,creator_id,title,description,mode,hours,starts_at,ends_at)
-            VALUES(#{p.classId},#{scopeOrgId},#{creator},#{p.title},#{p.description},#{mode},#{p.hours},#{p.startsAt},#{p.endsAt})
+            INSERT INTO practice_project(class_id,scope_org_id,creator_id,leader_id,title,description,requirement,allowed_types,
+                mode,hours,issue_certificate,starts_at,ends_at)
+            VALUES(#{p.classId},#{scopeOrgId},#{creator},#{leaderId},#{p.title},#{p.description},#{requirement},#{allowedTypes},
+                #{mode},#{p.hours},#{issueCertificate},#{p.startsAt},#{p.endsAt})
             """)
-    void create(PracticeService.Input p, long scopeOrgId, long creator, String mode);
+    void create(@Param("p") PracticeService.Input p, @Param("scopeOrgId") long scopeOrgId,
+                @Param("creator") long creator, @Param("leaderId") long leaderId,
+                @Param("requirement") String requirement, @Param("allowedTypes") String allowedTypes,
+                @Param("issueCertificate") boolean issueCertificate, @Param("mode") String mode);
 
     // 只在新增后、同一事务和连接内使用。
     @Select("SELECT LAST_INSERT_ID()")
     long insertedId();
 
     @Update("""
-            UPDATE practice_project SET scope_org_id=#{scopeOrgId},title=#{p.title},description=#{p.description},mode=#{mode},
-                hours=#{p.hours},starts_at=#{p.startsAt},ends_at=#{p.endsAt},status='DRAFT',reason=NULL WHERE id=#{id}
+            UPDATE practice_project SET scope_org_id=#{scopeOrgId},leader_id=#{leaderId},title=#{p.title},
+                description=#{p.description},requirement=#{requirement},allowed_types=#{allowedTypes},mode=#{mode},
+                hours=#{p.hours},issue_certificate=#{issueCertificate},starts_at=#{p.startsAt},ends_at=#{p.endsAt},
+                status='DRAFT',reason=NULL WHERE id=#{id}
             """)
-    void update(long id, PracticeService.Input p, long scopeOrgId, String mode);
+    void update(@Param("id") long id, @Param("p") PracticeService.Input p, @Param("scopeOrgId") long scopeOrgId,
+                @Param("leaderId") long leaderId, @Param("requirement") String requirement,
+                @Param("allowedTypes") String allowedTypes, @Param("issueCertificate") boolean issueCertificate,
+                @Param("mode") String mode);
 
     @Update("UPDATE practice_project SET status=#{status},reason=#{reason} WHERE id=#{id}")
     void transition(long id, String status, String reason);
+
+    @Update("UPDATE practice_project SET checkin_code=#{code},checkin_code_expires_at=#{expires} WHERE id=#{id}")
+    void setCheckinCode(@Param("id") long id, @Param("code") String code, @Param("expires") LocalDateTime expires);
 
     @Select("SELECT COUNT(*) FROM practice_participant WHERE project_id=#{id} AND status='SUBMITTED'")
     int pending(long id);
@@ -194,7 +237,7 @@ interface PracticeMapper {
 
     @Insert("""
             INSERT INTO practice_award(participant_id,hours,certificate_no)
-            VALUES(#{id},#{hours},CONCAT('GY-',#{id}))
+            VALUES(#{id},#{hours},IF(#{issue},CONCAT('GY-',#{id}),NULL))
             """)
-    void award(long id, BigDecimal hours);
+    void award(@Param("id") long id, @Param("hours") BigDecimal hours, @Param("issue") boolean issue);
 }
