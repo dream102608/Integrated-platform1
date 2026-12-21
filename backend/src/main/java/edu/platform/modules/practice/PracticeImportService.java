@@ -173,7 +173,8 @@ class PracticeImportService {
                     LocalDateTime completedAt = date(row.getCell(5), formatter);
                     rows.add(new Line(index + 1, studentNo, source, key, name, hours, completedAt, null));
                 } catch (RuntimeException invalid) {
-                    String reason = invalid instanceof ResponseStatusException ? invalid.getReason() : "时长或日期格式不正确";
+                    String reason = invalid instanceof ResponseStatusException status
+                            ? status.getReason() : "时长或日期格式不正确";
                     rows.add(new Line(index + 1, null, null, null, null, null, null, reason));
                 }
             }
